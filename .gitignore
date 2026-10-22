@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+
+# Environnements virtuels
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Données (MNIST est téléchargé automatiquement)
+data/*
+!data/.gitkeep
+
+# Résultats générés
+results/checkpoints/*
+!results/checkpoints/.gitkeep
+results/logs/*
+!results/logs/.gitkeep
+*.pt
+*.pth
+
+# Articles et documents sous droits
+*.pdf
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
