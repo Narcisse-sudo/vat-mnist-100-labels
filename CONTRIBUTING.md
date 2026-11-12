@@ -12,6 +12,9 @@
 
 Tout passe par une **Pull Request** `feature/xxx` → `main`, relue par au moins un autre membre.
 
+Le fichier `.github/CODEOWNERS` ajoute automatiquement tous les membres comme relecteurs
+de chaque Pull Request : chacun reçoit une notification « review requested ».
+
 ## Répartition des fichiers
 
 Chacun modifie en priorité **ses** fichiers, pour éviter les conflits.
