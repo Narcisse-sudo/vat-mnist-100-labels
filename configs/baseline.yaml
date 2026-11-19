@@ -1,1 +1,7 @@
 # Configuration de l'expérience : baseline
+
+data:
+  n_labeled: 100
+  n_val: 1000
+  batch_size_l: 64
+  batch_size_ul: 256
