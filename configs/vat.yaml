@@ -12,3 +12,18 @@ model:
   layer_sizes: [784, 1200, 600, 300, 150, 10]
   noise_std: 0.5
   output_batch_norm: false
+
+# Optimisation de l'article : Adam, pas multiplié par 0.9 toutes les 500 itérations
+train:
+  iterations: 50000
+  lr: 0.002
+  lr_decay: 0.9
+  decay_every: 500
+  log_every: 1000
+
+# Perte VAT (Miyato et al., 2018), valeurs de l'article pour MNIST
+vat:
+  eps: 5.0       # norme de la perturbation adverse
+  xi: 1.0e-6     # petit pas pour estimer la direction la plus sensible
+  alpha: 1.0     # poids de la perte VAT
+  n_power: 1     # itérations de la méthode de la puissance
