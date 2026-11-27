@@ -1,5 +1,37 @@
 # **Prédiction de MNIST avec uniquement 100 labels**
 
+## Données
+
+| Jeu | Contenu |
+|---|---|
+| Apprentissage | les 40 000 premières images du jeu d'entraînement officiel de MNIST |
+| Labels | 100, soit 10 par chiffre, en 5 blocs de 20 (2 par chiffre) pour la validation croisée : 80 pour apprendre, 20 pour valider |
+| Non labellisé | les 40 000 images, moins celles du bloc de validation |
+| Test | les 10 000 images du test officiel, à n'utiliser qu'à la fin |
+
+Aucun autre label n'est utilisé. Les indices des 100 labels sont dans `configs/splits.json` :
+la **graine 0** est la sélection officielle, les graines 1 à 4 servent aux répétitions.
+**Ne pas les régénérer.**
+
+Après le clonage, télécharger et contrôler les données (empreintes MD5 de
+`configs/data_checksums.json`), puis lancer les tests :
+
+```bash
+uv run python scripts/verify_data.py
+uv run pytest
+```
+
+Le chargement s'arrête avec une erreur si une empreinte diffère. Dans le code :
+
+```python
+from vat_mnist.data import load_data
+
+load_data(seed=0, fold=2)                  # validation croisée : 80 labels, 20 en validation
+load_data(seed=0)                          # entraînement final : 100 labels
+load_data(seed=0, include_test=True)       # évaluation finale seulement
+load_data(seed=0, fold=2, flatten=False)   # images (1, 28, 28) pour un CNN
+```
+
 ## Mettre en place sa branche en local
 
 Chaque membre a sa propre branche sur GitHub : `feature/<prenom>`

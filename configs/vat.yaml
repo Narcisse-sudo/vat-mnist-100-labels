@@ -1,7 +1,14 @@
 # Configuration de l'expérience : vat
 
 data:
+  n_train: 40000
   n_labeled: 100
-  n_val: 1000
+  n_folds: 5
   batch_size_l: 64
   batch_size_ul: 256
+
+model:
+  name: mlp
+  layer_sizes: [784, 1200, 600, 300, 150, 10]
+  noise_std: 0.5
+  output_batch_norm: false

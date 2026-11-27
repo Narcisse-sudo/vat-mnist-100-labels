@@ -1,0 +1,13 @@
+{
+ "fichiers": {
+  "train-images-idx3-ubyte": "6bbc9ace898e44ae57da46a324031adb",
+  "train-labels-idx1-ubyte": "a25bea736e30d166cdddb491f175f624",
+  "t10k-images-idx3-ubyte": "2646ac647ad5339dbf082846283269ea",
+  "t10k-labels-idx1-ubyte": "27ae3e4e09519cfbb04c329615203637"
+ },
+ "jeux": {
+  "apprentissage": "a49decc5e20caadf77617b733afddf87",
+  "test": "8281dd42328a9749b8d38e82a48dccfa"
+ },
+ "blocs": "f650580d062c9d88d60f6bad203c17b5"
+}
