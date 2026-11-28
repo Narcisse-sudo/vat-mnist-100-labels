@@ -190,8 +190,8 @@ def test_model(checkpoint_path, device="cpu", log_dir=None, out_dir=None, figure
             f"(pas {ckpt['step']} sur {n_updates})"
         )
 
-    model = MLP(sizes=config["layer_sizes"], noise_std=config["noise_std"],
-                dropout=config["dropout"]).to(device)
+    model = MLP(sizes=config["layer_sizes"], noise_std=config["noise_std"], dropout=config["dropout"],
+                output_batch_norm=config.get("output_batch_norm", False)).to(device)
     data = D.load_data(seed=config["seed"], include_test=True)
     x_test, y_test = data["x_test"], data["y_test"]
 

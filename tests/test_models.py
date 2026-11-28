@@ -15,3 +15,12 @@ def test_mlp():
 if __name__ == "__main__":
     test_mlp()
     print("Tests passés")
+
+def test_mlp_batchnorm_de_sortie():
+    m = MLP(output_batch_norm=True).train()
+    x = torch.rand(64, 784)
+    out = m(x)
+    assert out.shape == (64, 10)
+    # En mode entraînement, chaque score de sortie est centré sur le lot.
+    assert torch.allclose(out.mean(dim=0), torch.zeros(10), atol=1e-5)
+    assert MLP().out_bn is None                               # désactivée par défaut

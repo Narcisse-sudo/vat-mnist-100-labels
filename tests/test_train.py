@@ -4,6 +4,8 @@ d'entraînement (reproductibilité, validation, TensorBoard, points de reprise).
 
 """
 
+import math
+
 import pytest
 import torch
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
@@ -127,7 +129,7 @@ def test_train_run_tensorboard(data_fold0, tmp_path):
     ea = EventAccumulator(str(tmp_path))
     ea.Reload()
     tags = set(ea.Tags()["scalars"])
-    assert tags == {"perte/ce", "perte/lds", "perte/ent", "optim/lr",
+    assert tags == {"perte/ce", "perte/lds", "perte/ent", "optim/lr", "optim/alpha",
                     "erreur/train", "exactitude/train", "ce/train",
                     "erreur/val", "exactitude/val", "ce/val"}    
     assert len(ea.Scalars("perte/ce")) == FAST["n_updates"] // FAST["log_every"]
@@ -189,3 +191,24 @@ def test_train_run_refuse_un_autre_entrainement(data_fold0, tmp_path):
     T.train_run(data_fold0, "vat", seed=0, eps=2.0, checkpoint_path=ckpt, **FAST)
     with pytest.raises(ValueError, match="vient d'un autre entraînement"):
         T.train_run(data_fold0, "vat", seed=0, eps=4.0, checkpoint_path=ckpt, **FAST)
+
+
+def test_rampup_factor():
+    assert T.rampup_factor(0, 0) == 1.0 and T.rampup_factor(500, 0) == 1.0   # pas de montée
+    assert T.rampup_factor(0, 1000) == pytest.approx(math.exp(-5))           # départ ≈ 0,007
+    assert T.rampup_factor(1000, 1000) == 1.0 == T.rampup_factor(5000, 1000)
+    values = [T.rampup_factor(s, 1000) for s in range(0, 1001, 100)]
+    assert values == sorted(values)                                          # croissant
+
+
+def test_train_run_rampup_et_batchnorm_de_sortie(data_fold0, tmp_path):
+    ckpt = tmp_path / "run.pt"
+    model, _ = T.train_run(data_fold0, "vat", seed=0, eps=2.0, alpha_rampup=10, output_batch_norm=True,
+                           checkpoint_path=ckpt, log_dir=tmp_path, **FAST)
+    assert model.out_bn is not None
+    config = torch.load(ckpt, weights_only=True)["config"]
+    assert config["alpha_rampup"] == 10 and config["output_batch_norm"] is True
+    ea = EventAccumulator(str(tmp_path))
+    ea.Reload()
+    alphas = [s.value for s in ea.Scalars("optim/alpha")]
+    assert alphas[0] < 1.0 and alphas[-1] == pytest.approx(1.0)              # le poids monte jusqu'à alpha
