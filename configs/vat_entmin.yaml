@@ -1,14 +1,52 @@
 # Configuration de l'expérience : vat_entmin
 
-data:
-  n_train: 40000
-  n_labeled: 100
-  n_folds: 5
-  batch_size_l: 64
-  batch_size_ul: 256
+method:
+  name: vat_entmin
+  alpha: 1.0            
+  xi: 0.01               
+                          
+  entmin_weight: 1.0      
+
+data:                    
+  n_train: 40000          
+  n_labeled: 100         
+  n_folds: 5             
 
 model:
-  name: mlp
   layer_sizes: [784, 1200, 600, 300, 150, 10]
-  noise_std: 0.5
-  output_batch_norm: false
+  noise_std: 0.5         
+  dropout: 0.0            
+
+train:                   
+  seeds: [0, 1, 2, 3, 4]  
+  eps: null               
+  eps_per_seed: false    
+  lr: 0.002              
+  n_updates: 50000        
+  decay_start: null      
+  batch_size_l: 64        
+  batch_size_ul: 256      
+  log_every: 100          
+  eval_every: 1000        
+  checkpoint_every: 5000  
+  snapshot_every: 5000   
+  image_every: 5000     
+  n_images: 16        
+
+hpo:                     
+  seed: 0                
+  eps_grid: [0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0]  
+                        
+  n_updates: 20000      
+  decay_start: null      
+  eval_every: 1000       
+  image_every: 5000   
+  pruner_startup_trials: 3   
+  pruner_warmup_folds:
+
+paths:
+  storage: sqlite:///results/optuna.db  
+  checkpoints: results/checkpoints     
+  logs: results/logs                    
+  results: results/test                 
+  figures: results/figures             
