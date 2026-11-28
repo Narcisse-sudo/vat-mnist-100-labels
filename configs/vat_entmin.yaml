@@ -42,7 +42,7 @@ hpo:
   eval_every: 1000       
   image_every: 5000   
   pruner_startup_trials: 3   
-  pruner_warmup_folds:
+  pruner_warmup_folds: 1
 
 paths:
   storage: sqlite:///results/optuna.db  
