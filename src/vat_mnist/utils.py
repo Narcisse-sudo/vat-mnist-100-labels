@@ -13,9 +13,9 @@ LOG_DATEFMT = "%H:%M:%S"
 
 # Clés attendues dans chaque section d'un fichier de config.
 CONFIG_KEYS = {
-    "method": {"name", "alpha", "alpha_rampup", "xi", "entmin_weight"},
+    "method": {"name", "alpha", "xi", "entmin_weight"},
     "data": {"n_train", "n_labeled", "n_folds"},
-    "model": {"layer_sizes", "noise_std", "dropout", "output_batch_norm"},
+    "model": {"layer_sizes", "noise_std", "dropout"},
     "train": {"seeds", "eps", "eps_per_seed", "lr", "n_updates", "decay_start",
               "batch_size_l", "batch_size_ul", "log_every", "eval_every", "checkpoint_every",
               "snapshot_every", "image_every", "n_images"},
@@ -42,7 +42,7 @@ def load_config(path):
     for section in expected:
         keys = set(CONFIG_KEYS[section])
         if section == "method":
-            keys = {"name"} | ({"alpha", "alpha_rampup", "xi"} if semi else set())
+            keys = {"name"} | ({"alpha", "xi"} if semi else set())
             keys |= {"entmin_weight"} if name == "vat_entmin" else set()
         missing, unknown = keys - set(cfg[section]), set(cfg[section]) - keys
         if missing or unknown:
@@ -63,13 +63,11 @@ def train_settings(cfg, stage="train"):
     method, model, train = cfg["method"], cfg["model"], cfg["train"]
     settings = {
         "alpha": method.get("alpha", 1.0),
-        "alpha_rampup": method.get("alpha_rampup", 0),
         "xi": method.get("xi", 1e-2),
         "entmin_weight": method.get("entmin_weight", 1.0),
         "layer_sizes": model["layer_sizes"],
         "noise_std": model["noise_std"],
         "dropout": model["dropout"],
-        "output_batch_norm": model["output_batch_norm"],
         "lr": train["lr"],
         "n_updates": train["n_updates"],
         "decay_start": train["decay_start"],

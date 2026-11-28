@@ -9,7 +9,6 @@
 method:
   name: vat
   alpha: 1.0              # poids de la LDS dans la perte totale
-  alpha_rampup: 0         # pas de montée progressive du poids de la LDS (0 : aucune)
   xi: 0.01                # pas des différences finies de l'itération de puissance
                          
 data:                     
@@ -21,7 +20,6 @@ model:
   layer_sizes: [784, 1200, 600, 300, 150, 10]
   noise_std: 0.5          # bruit gaussien des couches cachées (0 : aucun)
   dropout: 0.0            # dropout des couches cachées (0 : aucun)
-  output_batch_norm: false  # BatchNorm sur les scores de sortie (true : activée)
 
 train:                    # entraînement final sur les 100 labels (scripts/train.py)
   seeds: [0, 1, 2, 3, 4]  # graines des 100 labels (configs/splits.json)

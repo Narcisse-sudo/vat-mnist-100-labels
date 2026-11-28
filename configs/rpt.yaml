@@ -2,7 +2,6 @@
 method:
   name: rpt
   alpha: 1.0           
-  alpha_rampup: 0         # pas de montée progressive du poids de la LDS (0 : aucune)
   xi: 0.01              
                           
 
@@ -15,7 +14,6 @@ model:
   layer_sizes: [784, 1200, 600, 300, 150, 10]
   noise_std: 0.5        
   dropout: 0.0            
-  output_batch_norm: false  # BatchNorm sur les scores de sortie (true : activée)
 
 train:                   
   seeds: [0, 1, 2, 3, 4]  
