@@ -371,3 +371,44 @@ def eps_curve_figure(curves, title=None):
     ax.legend()
     ax.set_title(title or "Choix de ε par validation croisée (points creux : essais arrêtés tôt)")
     return fig
+
+
+def cv_curves_figure(curves, title=None):
+    """Courbes de validation moyennes sur les blocs, une par valeur de ε.
+
+    Parameters
+    ----------
+    curves : dict
+        ``{étiquette: [historique du bloc 0, historique du bloc 1, ...]}``, chaque
+        historique étant la liste ``{"step", "err", "ce"}`` renvoyée par ``train_run``.
+        La moyenne est prise, à chaque pas, sur les blocs qui ont ce pas ; une
+        courbe calculée sur moins de blocs que les autres (essai arrêté tôt) est
+        tracée en pointillés.
+    title : str, optional
+        Titre de la figure.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    fig = Figure(figsize=(11, 4), layout="constrained")
+    ax_err, ax_ce = fig.subplots(1, 2)
+    n_max = max((len(h) for h in curves.values()), default=0)
+    for label, histories in curves.items():
+        steps = sorted({p["step"] for h in histories for p in h})
+        by_step = {s: [p for h in histories for p in h if p["step"] == s] for s in steps}
+        style = "-" if len(histories) == n_max else "--"
+        name = label if len(histories) == n_max else f"{label} ({len(histories)} blocs)"
+        (line,) = ax_err.plot(steps, [100 * np.mean([p["err"] for p in by_step[s]]) for s in steps],
+                              style, label=name)
+        ax_ce.plot(steps, [np.mean([p["ce"] for p in by_step[s]]) for s in steps], style,
+                   color=line.get_color(), label=name)
+    ax_err.set_ylabel("erreur de validation (%, moyenne des blocs)")
+    ax_ce.set_ylabel("cross-entropie de validation (moyenne des blocs)")
+    ax_ce.set_yscale("log")
+    for ax in (ax_err, ax_ce):
+        ax.set_xlabel("pas d'entraînement")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+    fig.suptitle(title or "Validation croisée : courbes de validation moyennes")
+    return fig

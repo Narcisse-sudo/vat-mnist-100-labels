@@ -14,7 +14,7 @@ data:
 
 model:
   layer_sizes: [784, 1200, 600, 300, 150, 10]
-  noise_std: 0.5         
+  noise_std: 0.0         
   dropout: 0.0            
 
 train:                   
@@ -46,6 +46,13 @@ hpo:
   image_every: 5000   
   pruner_startup_trials: 3   
   pruner_warmup_folds: 1
+
+nested:                   # validation croisée imbriquée (scripts/nested.py)
+  seed: 0
+  eps_grid: [1.0, 2.0, 5.0, 8.0]
+  n_updates: 20000        # pas d'entraînement par apprentissage
+  decay_start: null
+  eval_every: 1000
 
 paths:
   storage: sqlite:///results/optuna.db  

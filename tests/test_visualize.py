@@ -52,6 +52,8 @@ def test_figures(model_and_images):
                              {"method": "Baseline", "err_mean": 20.0, "err_std": None}]),
         V.methods_curves_figure({"VAT": [{"step": 1, "err": 0.1}, {"step": 2, "err": 0.05}]}),
         V.eps_curve_figure({"VAT": [(1.0, 0.5, True), (3.0, 0.7, False)]}),
+        V.cv_curves_figure({"ε = 1.0": [[{"step": 1, "err": 0.2, "ce": 0.5}]] * 2,
+                            "ε = 3.0": [[{"step": 1, "err": 0.3, "ce": 0.6}]]}),
     ]
     assert all(isinstance(f, Figure) for f in figures)
     for f in figures:

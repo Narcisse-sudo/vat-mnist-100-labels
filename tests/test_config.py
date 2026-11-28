@@ -33,7 +33,7 @@ def test_configs_du_projet_valides(method):
     cfg = load_config(CONFIGS / f"{method}.yaml")
     assert cfg["method"]["name"] == method                    # un fichier par méthode
     assert ("hpo" in cfg) == (method != "baseline")           # recherche de ε sauf pour la baseline
-    for stage in ["train"] + (["hpo"] if method != "baseline" else []):
+    for stage in ["train", "nested"] + (["hpo"] if method != "baseline" else []):
         settings = train_settings(cfg, stage)
         assert set(settings) <= set(T.train_run.__code__.co_varnames)  # arguments de train_run
 
@@ -46,6 +46,18 @@ def test_configs_coherentes_entre_methodes():
         assert cfgs[m]["train"] == cfgs["baseline"]["train"]
         assert cfgs[m]["paths"] == cfgs["baseline"]["paths"]
     assert cfgs["rpt"]["hpo"] == cfgs["vat"]["hpo"] == cfgs["vat_entmin"]["hpo"]
+    assert cfgs["rpt"]["nested"] == cfgs["vat"]["nested"] == cfgs["vat_entmin"]["nested"]
+    assert {k: v for k, v in cfgs["baseline"]["nested"].items() if k != "eps_grid"} \
+        == {k: v for k, v in cfgs["vat"]["nested"].items() if k != "eps_grid"}
+
+
+def test_train_settings_nested():
+    cfg = load_config(CONFIGS / "vat.yaml")
+    final, nested = train_settings(cfg, "train"), train_settings(cfg, "nested")
+    assert nested["n_updates"] == cfg["nested"]["n_updates"]
+    assert nested["eval_every"] == cfg["nested"]["eval_every"]
+    assert nested["snapshot_every"] is None and nested["image_every"] is None
+    assert nested["lr"] == final["lr"] and nested["layer_sizes"] == final["layer_sizes"]
 
 
 def test_train_settings_hpo_remplace_les_pas():
@@ -105,6 +117,14 @@ def test_regles_par_methode(tmp_path):
     with_hpo["hpo"] = raw("vat")["hpo"]
     with pytest.raises(ValueError, match="sections"):         # baseline sans recherche de ε
         load_config(write(tmp_path, with_hpo))
+    with_grid = copy.deepcopy(base)
+    with_grid["nested"]["eps_grid"] = [1.0]
+    with pytest.raises(ValueError, match="nested.eps_grid"):  # baseline sans grille de ε
+        load_config(write(tmp_path, with_grid))
+    no_grid = raw("vat")
+    no_grid["nested"]["eps_grid"] = None
+    with pytest.raises(ValueError, match="nested.eps_grid"):  # méthode semi-supervisée : grille obligatoire
+        load_config(write(tmp_path, no_grid))
     vat = raw("vat")
     vat["method"]["entmin_weight"] = 1.0
     with pytest.raises(ValueError, match="clés inconnues"):   # entropie réservée à vat_entmin

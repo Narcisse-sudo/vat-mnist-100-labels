@@ -22,6 +22,7 @@ CONFIG_KEYS = {
               "snapshot_every", "image_every", "n_images"},
     "hpo": {"seed", "eps_grid", "n_updates", "decay_start", "eval_every", "image_every",
             "pruner_startup_trials", "pruner_warmup_folds"},
+    "nested": {"seed", "eps_grid", "n_updates", "decay_start", "eval_every"},
     "paths": {"storage", "checkpoints", "logs", "results", "figures"},
 }
 
@@ -58,6 +59,10 @@ def load_config(path):
         raise ValueError(f"{path} : train.lr_schedule = {cfg['train']['lr_schedule']!r}, attendu 'linear' ou 'step'")
     if not semi and cfg["train"]["eps"] is not None:
         raise ValueError(f"{path} : la baseline n'a pas de ε (train.eps doit être null)")
+    grid = cfg["nested"]["eps_grid"]
+    if semi != bool(grid):
+        raise ValueError(f"{path} : nested.eps_grid = {grid!r}, attendu "
+                         + ("une liste de ε" if semi else "null pour la baseline"))
     return cfg
 
 
@@ -92,8 +97,12 @@ def train_settings(cfg, stage="train"):
         settings.update(n_updates=hpo["n_updates"], decay_start=hpo["decay_start"],
                         eval_every=hpo["eval_every"], image_every=hpo["image_every"],
                         snapshot_every=None)
+    elif stage == "nested":
+        nested = cfg["nested"]
+        settings.update(n_updates=nested["n_updates"], decay_start=nested["decay_start"],
+                        eval_every=nested["eval_every"], image_every=None, snapshot_every=None)
     elif stage != "train":
-        raise ValueError(f"stage={stage!r} : attendu 'train' ou 'hpo'")
+        raise ValueError(f"stage={stage!r} : attendu 'train', 'hpo' ou 'nested'")
     return settings
 
 

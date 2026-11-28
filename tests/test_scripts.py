@@ -104,3 +104,66 @@ def test_choose_eps(tmp_path):
     assert train_script.choose_eps("vat", None, storage, 0) == 3.0        
     with pytest.raises(ValueError):
         train_script.choose_eps("vat", None, storage, 1)                
+
+
+# --------------------------------------------------------------------------- #
+# save_validation_curves (scripts/hpo.py)
+# --------------------------------------------------------------------------- #
+def test_courbes_de_validation(tmp_path):
+    study = new_study(tmp_path)
+    assert hpo.save_validation_curves(study, tmp_path / "vide.png") is None
+    for eps in (1.0, 2.0):
+        study.enqueue_trial({"eps": eps})
+        t = study.ask()
+        t.suggest_categorical("eps", GRID)
+        t.set_user_attr("curves", [[{"step": 10, "err": 0.1, "ce": 0.3}, {"step": 20, "err": 0.05, "ce": 0.2}]])
+        study.tell(t, 0.2)
+    path = hpo.save_validation_curves(study, tmp_path / "fig" / "courbes.png")
+    assert path.exists()
+
+
+# --------------------------------------------------------------------------- #
+# Validation croisée imbriquée (scripts/nested.py)
+# --------------------------------------------------------------------------- #
+nested = load_script("nested")
+
+
+def test_nested_choose_eps():
+    assert nested.choose_eps({1.0: [0.5, 0.7], 2.0: [0.2, 0.3], 5.0: [0.3, 0.3]}) == 2.0
+    assert nested.choose_eps({1.0: [0.3], 2.0: [0.3]}) == 1.0  # égalité : premier de la grille
+
+
+@pytest.mark.parametrize("method", ["baseline", "vat"])
+def test_nested_deroulement_et_reprise(method, tmp_path, monkeypatch):
+    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / f"{method}.yaml")
+    grid = cfg["nested"]["eps_grid"] or []
+    calls = []
+
+    def fake_train_run(data, method, seed, eps, **kwargs):
+        # Fuite interdite : le bloc de validation n'est ni appris ni dans le lot non labellisé.
+        val = set(data["idx_val"].tolist())
+        assert not val & set(data["idx_l"].tolist()) and not val & set(data["idx_ul"].tolist())
+        assert kwargs["batch_size_l"] <= len(data["y_l"])
+        calls.append((len(data["y_l"]), eps))
+        ce = 0.1 if eps in (None, 2.0) else 0.5               # ε = 2 meilleur sur les blocs internes
+        return None, [{"step": kwargs["n_updates"], "ce": ce, "err": 0.05}]
+
+    monkeypatch.setattr(nested, "train_run", fake_train_run)
+    path = tmp_path / "imbriquee.json"
+    summary = nested.NestedCV(cfg, path).run()
+
+    n_inner = 5 * len(grid) * 4
+    assert len(calls) == n_inner + 5
+    assert sum(n == 60 for n, _ in calls) == n_inner and sum(n == 80 for n, _ in calls) == 5
+    assert [o["eps"] for o in summary["outer"]] == [2.0 if grid else None] * 5
+    assert summary["err_mean"] == pytest.approx(0.05)
+
+    # Reprise : rien n'est refait.
+    calls.clear()
+    assert nested.NestedCV(cfg, path).run() == summary
+    assert calls == []
+
+    # Autre recherche (autre nombre de pas) : le fichier est refusé.
+    cfg["nested"]["n_updates"] += 1
+    with pytest.raises(ValueError, match="autre recherche"):
+        nested.NestedCV(cfg, path)

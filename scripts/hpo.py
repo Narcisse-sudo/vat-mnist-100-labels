@@ -18,6 +18,7 @@ import optuna
 import torch
 
 from vat_mnist import data as D
+from vat_mnist import visualize as V
 from vat_mnist.train import train_run
 from vat_mnist.utils import load_config, setup_logging, train_settings
 
@@ -68,7 +69,7 @@ class HypOpt:
         eps = trial.suggest_categorical("eps", self.eps_grid)
         logger.info("===== Essai %d | %s | eps = %s =====", trial.number, self.method, eps)
 
-        ces, errs = [], []
+        ces, errs, curves = [], [], []
         for k in range(D.N_FOLDS):
             # a. Données du bloc k : 80 labels pour apprendre, 20 pour valider.
             data = D.load_data(seed=self.seed, fold=k)
@@ -87,6 +88,8 @@ class HypOpt:
             last = history[-1]
             ces.append(last["ce"])
             errs.append(last["err"])
+            curves.append(history)
+            trial.set_user_attr("curves", curves)
             logger.info("Essai %d, bloc %d : val ce = %.4f | val err = %.2f",
                         trial.number, k, last["ce"], last["err"])
 
@@ -107,6 +110,35 @@ class HypOpt:
 
 
 FINISHED = (optuna.trial.TrialState.COMPLETE, optuna.trial.TrialState.PRUNED)
+
+
+def save_validation_curves(study, path, title=None):
+    """Figure des courbes de validation moyennes sur les blocs, une par ε.
+
+    Parameters
+    ----------
+    study : optuna.Study
+        Étude de la recherche ; seuls les essais terminés ou arrêtés tôt qui ont
+        enregistré leurs courbes (``user_attrs["curves"]``) sont tracés.
+    path : pathlib.Path
+        Fichier PNG à écrire.
+    title : str, optional
+        Titre de la figure.
+
+    Returns
+    -------
+    pathlib.Path or None
+        Le fichier écrit, ou None si aucun essai n'a de courbes.
+    """
+    trials = [t for t in study.trials if t.state in FINISHED and t.user_attrs.get("curves")]
+    if not trials:
+        return None
+    curves = {f"ε = {t.params['eps']}": t.user_attrs["curves"]
+              for t in sorted(trials, key=lambda t: t.params["eps"])}
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    V.cv_curves_figure(curves, title).savefig(path, dpi=130)
+    return path
 
 
 def queue_missing_eps(study, eps_grid):
@@ -213,6 +245,11 @@ def main():
         err = f"{err:.3f}" if err is not None else "-"
         logger.info(f"{t.params['eps']:>6} | {ce:>10} | {err:>11} | {t.state.name}")
     logger.info("Meilleur eps : %s (ce moyenne = %.4f)", study.best_params["eps"], study.best_value)
+    fig = save_validation_curves(
+        study, Path(paths["figures"]) / "hpo" / f"{method}_seed{hpo['seed']}_courbes_validation.png",
+        title=f"{method} : validation croisée, courbes moyennes sur les blocs")
+    if fig is not None:
+        logger.info("Courbes de validation moyennes : %s", fig)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ data:
 
 model:
   layer_sizes: [784, 1200, 600, 300, 150, 10]
-  noise_std: 0.5          # bruit gaussien des couches cachées (0 : aucun)
+  noise_std: 0.0          # bruit gaussien des couches cachées (0 : aucun)
   dropout: 0.0            # dropout des couches cachées (0 : aucun)
 
 train:                    # entraînement final sur les 100 labels (scripts/train.py)
@@ -50,6 +50,13 @@ hpo:                      # recherche de ε par validation croisée (scripts/hpo
   image_every: 5000       # images dans TensorBoard tous les ... pas
   pruner_startup_trials: 3   # pas d'arrêt anticipé avant ... valeurs de ε terminées
   pruner_warmup_folds: 1     # ni avant le bloc d'indice ... (1 : après 2 blocs)
+
+nested:                   # validation croisée imbriquée (scripts/nested.py)
+  seed: 0
+  eps_grid: [1.0, 2.0, 5.0, 8.0]
+  n_updates: 20000        # pas d'entraînement par apprentissage
+  decay_start: null
+  eval_every: 1000
 
 paths:
   storage: sqlite:///results/optuna.db   # base Optuna 
