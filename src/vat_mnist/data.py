@@ -13,6 +13,7 @@ empreintes MD5 (configs/data_checksums.json) à chaque chargement.
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 
 import torch
@@ -22,6 +23,8 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "data"
 SPLITS_FILE = REPO / "configs" / "splits.json"
 CHECKSUMS_FILE = REPO / "configs" / "data_checksums.json"
+
+logger = logging.getLogger(__name__)
 
 N_TRAIN = 40_000
 N_LABELED = 100
@@ -156,6 +159,11 @@ def load_data(
         data.update(x_test=prepare(x_test.float() / 255), y_test=y_test)
     if standardize:
         data.update(mean=mean, std=std)
+    logger.debug(
+        "Données graine %d, bloc %s : %d labels, %d non labellisées, %d de validation, %s",
+        seed, fold, len(data["x_l"]), len(data["x_ul"]), len(data.get("x_val", [])),
+        f"{len(data['x_test'])} de test" if include_test else "test non chargé",
+    )
     return data
 
 
