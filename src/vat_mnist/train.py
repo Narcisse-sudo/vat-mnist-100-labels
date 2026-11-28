@@ -112,8 +112,16 @@ def compute_loss(model, x_l, y_l, x_ul, method, eps=None, alpha=1.0, xi=1e-2, en
     return loss, logs
 
 
-def make_optimizer(model, lr, n_updates, decay_start):
-    """Crée l'optimiseur et la décroissance linéaire du learning rate.
+def make_optimizer(model, lr, n_updates, decay_start, schedule="linear", lr_decay=0.9, decay_every=500):
+    """Crée l'optimiseur Adam et le calendrier du learning rate.
+
+    Deux calendriers :
+
+    - ``"linear"`` : ``lr`` constant jusqu'au pas ``decay_start``, puis décroissance
+      linéaire jusqu'à 0 au pas ``n_updates`` ;
+    - ``"step"`` : ``lr`` multiplié par ``lr_decay`` tous les ``decay_every`` pas
+      (0,9 tous les 500 pas : ``lr`` divisé par environ 8 au pas 10 000) ;
+      ``decay_start`` n'est alors pas utilisé.
 
  
     Parameters
@@ -140,13 +148,19 @@ def make_optimizer(model, lr, n_updates, decay_start):
         Si ``decay_start`` n'est pas compris entre 0 et ``n_updates - 1``.
     """
 
-    if not 0 <= decay_start < n_updates:
+    if schedule not in ("linear", "step"):
+        raise ValueError(f"schedule={schedule!r} : attendu 'linear' ou 'step'")
+    if schedule == "linear" and not 0 <= decay_start < n_updates:
         raise ValueError(
             f"decay_start={decay_start} doit être compris entre 0 et n_updates - 1 = {n_updates - 1}"
         )
-    
+    if schedule == "step" and not (0 < lr_decay <= 1 and decay_every > 0):
+        raise ValueError(f"lr_decay={lr_decay} doit être dans ]0, 1] et decay_every={decay_every} > 0")
+
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     def factor(step):
+        if schedule == "step":
+            return lr_decay ** (step // decay_every)
         if step < decay_start:
             return 1.0
         return max(0.0, (n_updates - step) / (n_updates - decay_start))
@@ -176,6 +190,9 @@ def train_run(
     lr=0.002,
     n_updates=50_000,
     decay_start=None,
+    lr_schedule="linear",
+    lr_decay=0.9,
+    decay_every=500,
     batch_size_l=64,
     batch_size_ul=256,
     layer_sizes=(784, 1200, 600, 300, 150, 10),
@@ -191,8 +208,12 @@ def train_run(
     image_every=None,
     n_images=16,
 ):
-    """Entraîne un MLP avec une méthode"""
- 
+    """Entraîne un MLP avec une méthode.
+
+    ``lr_schedule``, ``lr_decay``, ``decay_every`` : calendrier du learning rate
+    (voir ``make_optimizer``).
+    """
+
     torch.manual_seed(seed)
     layer_sizes = list(layer_sizes)  
     model = MLP(sizes=layer_sizes, noise_std=noise_std, dropout=dropout).to(device)
@@ -217,13 +238,15 @@ def train_run(
    
     if decay_start is None:
         decay_start = n_updates // 2
-    optimizer, scheduler = make_optimizer(model, lr, n_updates, decay_start)
+    optimizer, scheduler = make_optimizer(model, lr, n_updates, decay_start, schedule=lr_schedule,
+                                          lr_decay=lr_decay, decay_every=decay_every)
 
   
     config = {
         "method": method, "seed": seed, "eps": eps, "alpha": alpha, "xi": xi,
         "entmin_weight": entmin_weight, "lr": lr, "n_updates": n_updates,
-        "decay_start": decay_start, "batch_size_l": batch_size_l,
+        "decay_start": decay_start, "lr_schedule": lr_schedule, "lr_decay": lr_decay,
+        "decay_every": decay_every, "batch_size_l": batch_size_l,
         "batch_size_ul": batch_size_ul, "layer_sizes": layer_sizes,
         "noise_std": noise_std, "dropout": dropout,
     }

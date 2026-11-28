@@ -26,7 +26,10 @@ train:                    # entraînement final sur les 100 labels (scripts/trai
   eps: null               # ε de l'entraînement final ; null : meilleur ε de la recherche (hpo)
   eps_per_seed: false     # true : ε lu dans l'étude de chaque graine (hpo lancé avec --seed s)
   lr: 0.002               # learning rate initial d'Adam
-  n_updates: 50000        # nombre de pas d'entraînement
+  lr_schedule: step       # calendrier du lr : 'step' (x lr_decay tous les decay_every pas) ou 'linear'
+  lr_decay: 0.9           # facteur du calendrier 'step'
+  decay_every: 500        # période (en pas) du calendrier 'step'
+  n_updates: 20000        # nombre de pas d'entraînement
   decay_start: null       # début de la décroissance linéaire du lr ; null : moitié de n_updates
   batch_size_l: 64        # mini-lot labellisé
   batch_size_ul: 256      # mini-lot non labellisé (pour la LDS)

@@ -22,7 +22,10 @@ train:
   eps: null               
   eps_per_seed: false    
   lr: 0.002              
-  n_updates: 50000        
+  lr_schedule: step       # calendrier du lr : 'step' (x lr_decay tous les decay_every pas) ou 'linear'
+  lr_decay: 0.9           # facteur du calendrier 'step'
+  decay_every: 500        # période (en pas) du calendrier 'step'
+  n_updates: 20000        
   decay_start: null      
   batch_size_l: 64        
   batch_size_ul: 256      

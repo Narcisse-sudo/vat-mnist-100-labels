@@ -189,3 +189,21 @@ def test_train_run_refuse_un_autre_entrainement(data_fold0, tmp_path):
     T.train_run(data_fold0, "vat", seed=0, eps=2.0, checkpoint_path=ckpt, **FAST)
     with pytest.raises(ValueError, match="vient d'un autre entraînement"):
         T.train_run(data_fold0, "vat", seed=0, eps=4.0, checkpoint_path=ckpt, **FAST)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")  # scheduler.step() sans gradient : sans effet ici
+def test_make_optimizer_calendrier_step():
+    optimizer, scheduler = T.make_optimizer(MLP(), lr=0.002, n_updates=20000, decay_start=None,
+                                            schedule="step", lr_decay=0.9, decay_every=500)
+    lrs = {}
+    for step in range(10001):
+        if step in (0, 499, 500, 5000, 10000):
+            lrs[step] = optimizer.param_groups[0]["lr"]
+        optimizer.step()
+        scheduler.step()
+    assert lrs[0] == lrs[499] == pytest.approx(0.002)                # constant sur les 500 premiers pas
+    assert lrs[500] == pytest.approx(0.002 * 0.9)                    # x 0,9 au pas 500
+    assert lrs[5000] == pytest.approx(0.002 * 0.9 ** 10)             # ≈ 0,0007
+    assert lrs[10000] == pytest.approx(0.002 * 0.9 ** 20)            # ≈ 0,00024
+    with pytest.raises(ValueError):
+        T.make_optimizer(MLP(), 0.002, 100, None, schedule="cosinus")

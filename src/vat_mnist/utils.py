@@ -16,7 +16,8 @@ CONFIG_KEYS = {
     "method": {"name", "alpha", "xi", "entmin_weight"},
     "data": {"n_train", "n_labeled", "n_folds"},
     "model": {"layer_sizes", "noise_std", "dropout"},
-    "train": {"seeds", "eps", "eps_per_seed", "lr", "n_updates", "decay_start",
+    "train": {"seeds", "eps", "eps_per_seed", "lr", "lr_schedule", "lr_decay", "decay_every",
+              "n_updates", "decay_start",
               "batch_size_l", "batch_size_ul", "log_every", "eval_every", "checkpoint_every",
               "snapshot_every", "image_every", "n_images"},
     "hpo": {"seed", "eps_grid", "n_updates", "decay_start", "eval_every", "image_every",
@@ -53,6 +54,8 @@ def load_config(path):
     fixed = {"n_train": D.N_TRAIN, "n_labeled": D.N_LABELED, "n_folds": D.N_FOLDS}
     if cfg["data"] != fixed:
         raise ValueError(f"{path} : data = {cfg['data']}, mais le découpage figé est {fixed}")
+    if cfg["train"]["lr_schedule"] not in ("linear", "step"):
+        raise ValueError(f"{path} : train.lr_schedule = {cfg['train']['lr_schedule']!r}, attendu 'linear' ou 'step'")
     if not semi and cfg["train"]["eps"] is not None:
         raise ValueError(f"{path} : la baseline n'a pas de ε (train.eps doit être null)")
     return cfg
@@ -69,6 +72,9 @@ def train_settings(cfg, stage="train"):
         "noise_std": model["noise_std"],
         "dropout": model["dropout"],
         "lr": train["lr"],
+        "lr_schedule": train["lr_schedule"],
+        "lr_decay": train["lr_decay"],
+        "decay_every": train["decay_every"],
         "n_updates": train["n_updates"],
         "decay_start": train["decay_start"],
         "batch_size_l": train["batch_size_l"],
