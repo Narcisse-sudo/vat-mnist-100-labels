@@ -28,6 +28,9 @@ TB_LAYOUT = {
 
 METHODS = ("baseline", "rpt", "vat", "vat_entmin")
 
+# Réseau par défaut de train_run : le MLP de l'article.
+DEFAULT_MODEL = {"name": "mlp", "layer_sizes": [784, 1200, 600, 300, 150, 10], "noise_std": 0.5, "dropout": 0.0}
+
 logger = logging.getLogger(__name__)
 
 def compute_loss(model, x_l, y_l, x_ul, method, eps=None, alpha=1.0, xi=1e-2, entmin_weight=1.0):
@@ -185,10 +188,7 @@ def train_run(
     decay_every=500,
     batch_size_l=64,
     batch_size_ul=256,
-    model_name="mlp",
-    layer_sizes=(784, 1200, 600, 300, 150, 10),
-    noise_std=0.5,
-    dropout=0.0,
+    model_config=None,
     log_every=100,
     eval_every=1000,
     log_dir=None,
@@ -199,15 +199,22 @@ def train_run(
     image_every=None,
     n_images=16,
 ):
-    """Entraîne un réseau (``model_name``, voir ``models.build_model``) avec une méthode.
+    """Entraîne un réseau avec une méthode.
+
+    ``model_config`` : la section ``model`` de la config, passée entière à
+    ``models.build_model`` (``{"name": "mlp", "layer_sizes": ..., ...}``) ; défaut :
+    ``DEFAULT_MODEL``. Elle est enregistrée dans le point de reprise, qui suffit
+    ensuite à recréer le réseau, quel qu'il soit (MLP, CNN...).
 
     ``lr_schedule``, ``lr_decay``, ``decay_every`` : calendrier du learning rate
     (voir ``make_optimizer``).
     """
 
     torch.manual_seed(seed)
-    layer_sizes = list(layer_sizes)
-    model = build_model(model_name, layer_sizes=layer_sizes, noise_std=noise_std, dropout=dropout).to(device)
+    model_config = dict(DEFAULT_MODEL if model_config is None else model_config)
+    if "layer_sizes" in model_config:
+        model_config["layer_sizes"] = list(model_config["layer_sizes"])
+    model = build_model(**model_config).to(device)
     model.train()
 
 
@@ -238,16 +245,14 @@ def train_run(
         "entmin_weight": entmin_weight, "lr": lr, "n_updates": n_updates,
         "decay_start": decay_start, "lr_schedule": lr_schedule, "lr_decay": lr_decay,
         "decay_every": decay_every, "batch_size_l": batch_size_l,
-        "batch_size_ul": batch_size_ul, "model_name": model_name, "layer_sizes": layer_sizes,
-        "noise_std": noise_std, "dropout": dropout,
+        "batch_size_ul": batch_size_ul, "model": model_config,
     }
 
     # Reprise depuis un point de reprise existant, sinon départ au pas 0.
     start, history, sums, train_curve = 0, [], {}, []
     if checkpoint_path is not None and Path(checkpoint_path).exists():
         ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
-        # Les points de reprise antérieurs au choix du modèle sont des MLP.
-        if {"model_name": "mlp", **ckpt["config"]} != config:
+        if ckpt["config"] != config:
             raise ValueError(
                 f"{checkpoint_path} vient d'un autre entraînement : "
                 f"{ckpt['config']} au lieu de {config}"

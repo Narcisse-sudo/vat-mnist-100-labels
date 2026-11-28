@@ -1,10 +1,11 @@
-"""Entraînement sur les 100 labels, puis évaluation unique sur le test.
+"""Entraînement final sur les 100 labels, sans test.
 
-Pour chaque graine : ``train_run`` entraîne le modèle (le dernier point de
-reprise contient le modèle final), puis ``test_model`` l'évalue une seule fois
-sur les 10 000 images du test officiel. Tous les réglages (graines, ε, nombre
-de pas, dossiers...) viennent du fichier de config ; les options de la ligne de
-commande en remplacent quelques-uns.
+Pour chaque graine : ``train_run`` entraîne le modèle ; le dernier point de
+reprise contient le modèle final et sa config. Les réseaux finaux sont listés
+dans ``<paths.results>/<nom de la config>_modeles.json``. Le test n'est pas fait
+ici : il se fait à la toute fin, une seule fois, avec ``scripts/test.py``.
+Tous les réglages (graines, ε, nombre de pas, dossiers...) viennent du fichier
+de config ; les options de la ligne de commande en remplacent quelques-uns.
 
 Exemples :
     uv run python scripts/train.py --config configs/baseline.yaml
@@ -15,14 +16,12 @@ Exemples :
 import argparse
 import json
 import logging
-import statistics
 from pathlib import Path
 
 import optuna
 import torch
 
 from vat_mnist import data as D
-from vat_mnist.evaluate import test_model
 from vat_mnist.models import flat_input
 from vat_mnist.train import train_run
 from vat_mnist.utils import experiment_name, load_config, setup_logging, train_settings
@@ -56,9 +55,9 @@ def choose_eps(method, eps, storage, hpo_seed, experiment=None):
 
 
 def main():
-    """Lit la config et les arguments, entraîne et teste chaque graine, puis résume."""
+    """Lit la config et les arguments, entraîne chaque graine et liste les réseaux finaux."""
     # 1. Arguments 
-    parser = argparse.ArgumentParser(description="Entraînement sur les 100 labels et test")
+    parser = argparse.ArgumentParser(description="Entraînement final sur les 100 labels (sans test)")
     parser.add_argument("--config", type=Path, required=True,
                         help="config de l'expérience (configs/baseline.yaml, rpt.yaml, ...)")
     parser.add_argument("--eps", type=float, default=None, help="remplace train.eps")
@@ -93,62 +92,39 @@ def main():
     logger.info("Entraînement | %s | config %s | graines %s | %d pas | %s",
                 method, args.config, train["seeds"], train["n_updates"], device)
 
-    # 3. Pour chaque graine : choisir ε, entraîner, puis tester une seule fois.
-    results = []
+    # 3. Pour chaque graine : choisir ε et entraîner. Pas de test ici : il se fait à
+    #    la toute fin, une seule fois, avec scripts/test.py.
+    manifest_path = Path(paths["results"]) / f"{args.config.stem}_modeles.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     for seed in train["seeds"]:
-      
         hpo_seed = seed if train["eps_per_seed"] else cfg.get("hpo", {}).get("seed", 0)
         eps = choose_eps(method, train["eps"], paths["storage"], hpo_seed, experiment)
         name = f"{experiment}_seed{seed}" if eps is None else f"{experiment}_eps{eps}_seed{seed}"
         checkpoint = ckpt_root / f"{name}.pt"
         logger.info("===== %s =====", name)
 
-        # Entraînement : 100 labels et 40 000 images
+        # Entraînement : 100 labels et 40 000 images ; le réseau final et sa config
+        # sont dans le point de reprise.
         train_run(
-            D.load_data(seed=seed, flatten=flat_input(settings["model_name"])),
+            D.load_data(seed=seed, flatten=flat_input(settings["model_config"]["name"])),
             method,
             seed=seed,
             eps=eps,
             log_dir=log_root / name,
             checkpoint_path=checkpoint,
             device=device,
-            **settings, 
+            **settings,
         )
 
-        # Phase de test, après l'entraînement : courbe de test (instantanés),
-        # métriques, matrice de confusion, figures (test_model affiche le résultat).
-        result = test_model(checkpoint, device=device, log_dir=log_root / name,
-                            out_dir=Path(paths["results"]) / "probs",
-                            figures_dir=Path(paths["figures"]) / "modeles")
-        result["checkpoint"] = str(checkpoint)
-        results.append(result)
+        # 4. Liste des réseaux finaux de cette config, lue par scripts/test.py.
+        manifest[name] = {"experience": experiment, "config": str(args.config), "seed": seed, "eps": eps,
+                          "n_updates": train["n_updates"], "checkpoint": checkpoint.as_posix(),
+                          "log_dir": (log_root / name).as_posix()}
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # 4. Tableau par graine, puis moyenne ± écart-type sur les graines.
-    logger.info("Résultats sur le test :")
-    logger.info(f"{'graine':>6} | {'eps':>5} | {'erreur':>8} | {'exactitude':>10} | {'F1 macro':>8}")
-    for r in results:
-        logger.info(f"{r['seed']:>6} | {str(r['eps']):>5} | {100 * r['test_err']:>6.2f} % | "
-                    f"{100 * r['test_acc']:>8.2f} % | {r['test_f1_macro']:>8.4f}")
-    summary = {"method": method, "config": str(args.config), "n_updates": train["n_updates"]}
-    for key, scale in [("err", 100), ("acc", 100), ("f1_macro", 1)]:
-        values = [scale * r[f"test_{key}"] for r in results]
-        summary[f"{key}_mean"] = statistics.mean(values)
-        summary[f"{key}_std"] = statistics.stdev(values) if len(values) > 1 else None
-    if summary["err_std"] is None:
-        logger.info("Erreur de test : %.2f %% (une seule graine)", summary["err_mean"])
-    else:
-        logger.info("Erreur de test : %.2f ± %.2f %% | exactitude %.2f ± %.2f %% | F1 macro %.4f ± %.4f "
-                    "(%d graines)", summary["err_mean"], summary["err_std"], summary["acc_mean"],
-                    summary["acc_std"], summary["f1_macro_mean"], summary["f1_macro_std"], len(results))
-
-    # 5. Résultats enregistrés pour le rapport (un fichier par config : une
-    #    seconde config de la même méthode n'écrase pas la première).
-    out_dir = Path(paths["results"])
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{args.config.stem}.json"
-    summary["runs"] = results
-    out.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    logger.info("Résultats écrits dans %s", out)
+    logger.info("Réseaux finaux listés dans %s. Étape suivante, une seule fois, à la toute fin : "
+                "scripts/test.py --config %s", manifest_path, args.config)
 
 
 if __name__ == "__main__":

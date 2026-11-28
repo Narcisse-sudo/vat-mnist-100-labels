@@ -1,6 +1,6 @@
 """Comparaison des méthodes : tableaux et figures à partir des résultats du test.
 
-Lit, pour chaque config, le fichier de résultats écrit par scripts/train.py
+Lit, pour chaque config, le fichier de résultats écrit par scripts/test.py
 (``<paths.results>/<nom de la config>.json``) et la base Optuna de la recherche
 de ε, puis produit :
 
@@ -40,7 +40,7 @@ def load_results(cfg_path):
     cfg = load_config(cfg_path)
     results_file = Path(cfg["paths"]["results"]) / f"{Path(cfg_path).stem}.json"
     if not results_file.exists():
-        logger.warning("%s absent : lancez scripts/train.py --config %s", results_file, cfg_path)
+        logger.warning("%s absent : lancez scripts/train.py puis scripts/test.py --config %s", results_file, cfg_path)
         return cfg, None
     return cfg, json.loads(results_file.read_text(encoding="utf-8"))
 

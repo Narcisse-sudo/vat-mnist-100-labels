@@ -57,7 +57,8 @@ def test_train_settings_nested():
     assert nested["n_updates"] == cfg["nested"]["n_updates"]
     assert nested["eval_every"] == cfg["nested"]["eval_every"]
     assert nested["snapshot_every"] is None and nested["image_every"] is None
-    assert nested["lr"] == final["lr"] and nested["layer_sizes"] == final["layer_sizes"]
+    assert nested["lr"] == final["lr"] and nested["model_config"] == final["model_config"]
+    assert final["model_config"] == cfg["model"]              # section model passée entière
 
 
 def test_train_settings_hpo_remplace_les_pas():

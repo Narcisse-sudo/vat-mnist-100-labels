@@ -35,34 +35,43 @@ class MLP(nn.Module):
         return self.out(x)
 
 
-MODELS = ("mlp",)
+def _mlp(layer_sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.0, dropout=0.0):
+    return MLP(sizes=list(layer_sizes), noise_std=noise_std, dropout=dropout)
 
 
-def build_model(name="mlp", layer_sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.0, dropout=0.0):
-    """Construit le réseau nommé dans la section ``model`` d'une config.
+# Réseaux disponibles : nom -> (constructeur, entrée aplatie en vecteurs de 784 ?).
+# Pour ajouter un réseau (ex. le CNN) : écrire son constructeur, qui reçoit en arguments
+# nommés les autres clés de sa section ``model``, et l'ajouter ici. Rien d'autre à
+# changer : l'entraînement, la recherche et le test passent la section ``model`` entière.
+REGISTRY = {"mlp": (_mlp, True)}
+MODELS = tuple(REGISTRY)
+
+
+def build_model(name="mlp", **options):
+    """Construit le réseau décrit par la section ``model`` d'une config.
+
+    S'appelle avec la section entière : ``build_model(**cfg["model"])``.
 
     Parameters
     ----------
     name : str
         Nom du réseau, parmi ``MODELS``.
-    layer_sizes : sequence of int
-        Tailles des couches du MLP, entrée et sortie comprises.
-    noise_std : float
-        Écart-type du bruit gaussien des couches cachées.
-    dropout : float
-        Taux de dropout des couches cachées.
+    **options
+        Les autres clés de la section ``model``, propres au réseau. Pour le MLP :
+        ``layer_sizes`` (tailles des couches, entrée et sortie comprises),
+        ``noise_std`` (bruit gaussien des couches cachées), ``dropout``.
 
     Returns
     -------
     torch.nn.Module
     """
-    if name == "mlp":
-        return MLP(sizes=list(layer_sizes), noise_std=noise_std, dropout=dropout)
-    raise ValueError(f"modèle inconnu : {name!r} (disponibles : {', '.join(MODELS)})")
+    if name not in REGISTRY:
+        raise ValueError(f"modèle inconnu : {name!r} (disponibles : {', '.join(MODELS)})")
+    return REGISTRY[name][0](**options)
 
 
 def flat_input(name):
     """True si le réseau prend des vecteurs de 784, False s'il prend des images (1, 28, 28)."""
-    if name not in MODELS:
+    if name not in REGISTRY:
         raise ValueError(f"modèle inconnu : {name!r} (disponibles : {', '.join(MODELS)})")
-    return name == "mlp"
+    return REGISTRY[name][1]

@@ -190,10 +190,8 @@ def test_model(checkpoint_path, device="cpu", log_dir=None, out_dir=None, figure
             f"(pas {ckpt['step']} sur {n_updates})"
         )
 
-    model_name = config.get("model_name", "mlp")
-    model = build_model(model_name, layer_sizes=config["layer_sizes"], noise_std=config["noise_std"],
-                        dropout=config["dropout"]).to(device)
-    data = D.load_data(seed=config["seed"], flatten=flat_input(model_name), include_test=True)
+    model = build_model(**config["model"]).to(device)
+    data = D.load_data(seed=config["seed"], flatten=flat_input(config["model"]["name"]), include_test=True)
     x_test, y_test = data["x_test"], data["y_test"]
 
     # Courbe de test : instantanés intermédiaires, puis modèle final.

@@ -2,7 +2,8 @@
 #
 # Tous les réglages modifiables à la main sont ici. Les scripts les lisent :
 #   uv run python scripts/hpo.py --config configs/vat.yaml     (recherche de ε)
-#   uv run python scripts/train.py --config configs/vat.yaml   (entraînement final et test)
+#   uv run python scripts/train.py --config configs/vat.yaml   (entraînement final)
+#   uv run python scripts/test.py --config configs/vat.yaml    (test, une seule fois, à la fin)
 # Un argument de la ligne de commande (--seeds, --n-updates, --eps, --storage...)
 # remplace ponctuellement une valeur, sans modifier ce fichier.
 

@@ -74,7 +74,7 @@ class HypOpt:
         ces, errs, curves = [], [], []
         for k in range(D.N_FOLDS):
             # a. Données du bloc k : 80 labels pour apprendre, 20 pour valider.
-            data = D.load_data(seed=self.seed, fold=k, flatten=flat_input(self.settings["model_name"]))
+            data = D.load_data(seed=self.seed, fold=k, flatten=flat_input(self.settings["model_config"]["name"]))
 
             # b. Entraînement, avec un dossier TensorBoard par (ε, bloc).
             _, history = train_run(

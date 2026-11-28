@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from vat_mnist import data as D
+from vat_mnist.models import MODELS
 from vat_mnist.train import METHODS
 
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
@@ -15,7 +16,7 @@ LOG_DATEFMT = "%H:%M:%S"
 CONFIG_KEYS = {
     "method": {"name", "alpha", "xi", "entmin_weight"},
     "data": {"n_train", "n_labeled", "n_folds"},
-    "model": {"name", "layer_sizes", "noise_std", "dropout"},
+    "model": {"name"},  # plus les clés propres au réseau : voir MODEL_KEYS
     "train": {"seeds", "eps", "eps_per_seed", "lr", "lr_schedule", "lr_decay", "decay_every",
               "n_updates", "decay_start",
               "batch_size_l", "batch_size_ul", "log_every", "eval_every", "checkpoint_every",
@@ -25,6 +26,11 @@ CONFIG_KEYS = {
     "nested": {"seed", "eps_grid", "n_updates", "decay_start", "eval_every"},
     "paths": {"storage", "checkpoints", "logs", "results", "figures"},
 }
+
+# Clés de la section model, selon le réseau (model.name). Un réseau absent d'ici
+# (ex. le CNN, tant qu'il n'y est pas ajouté) accepte librement ses clés : elles
+# sont passées telles quelles à son constructeur (models.build_model).
+MODEL_KEYS = {"mlp": {"name", "layer_sizes", "noise_std", "dropout"}}
 
 
 def load_config(path):
@@ -46,6 +52,11 @@ def load_config(path):
         if section == "method":
             keys = {"name"} | ({"alpha", "xi"} if semi else set())
             keys |= {"entmin_weight"} if name == "vat_entmin" else set()
+        if section == "model":
+            model = cfg["model"].get("name")
+            if model not in MODELS:
+                raise ValueError(f"{path} : model.name = {model!r}, attendu une valeur de {MODELS}")
+            keys = MODEL_KEYS.get(model, set(cfg["model"]) | {"name"})
         missing, unknown = keys - set(cfg[section]), set(cfg[section]) - keys
         if missing or unknown:
             raise ValueError(f"{path} : section {section!r}, clés manquantes {sorted(missing)}, "
@@ -87,10 +98,7 @@ def train_settings(cfg, stage="train"):
         "alpha": method.get("alpha", 1.0),
         "xi": method.get("xi", 1e-2),
         "entmin_weight": method.get("entmin_weight", 1.0),
-        "model_name": model.get("name", "mlp"),
-        "layer_sizes": model["layer_sizes"],
-        "noise_std": model["noise_std"],
-        "dropout": model["dropout"],
+        "model_config": dict(model),  # section model entière (voir models.build_model)
         "lr": train["lr"],
         "lr_schedule": train["lr_schedule"],
         "lr_decay": train["lr_decay"],

@@ -114,7 +114,7 @@ class NestedCV:
         if key in self.runs:
             logger.info("%s : déjà fait (val err = %.2f), ignoré", key, self.runs[key]["err"])
             return self.runs[key]
-        flatten = flat_input(self.settings["model_name"])
+        flatten = flat_input(self.settings["model_config"]["name"])
         data = D.load_data(seed=self.seed, fold=fold, exclude=exclude, flatten=flatten)
         logger.info("%s : %d labels appris, %d en validation, %d non labellisées",
                     key, len(data["x_l"]), len(data["x_val"]), len(data["x_ul"]))

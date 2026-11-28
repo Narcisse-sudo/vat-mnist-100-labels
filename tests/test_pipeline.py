@@ -1,4 +1,4 @@
-"""Test de bout en bout : recherche de ε, entraînement et test, puis comparaison,
+"""Test de bout en bout : recherche de ε, entraînement, puis test, puis comparaison,
 lancés comme en ligne de commande, avec des configs réduites dans un dossier temporaire."""
 
 import importlib.util
@@ -42,8 +42,11 @@ def test_bout_en_bout(tmp_path, monkeypatch):
     baseline, vat = small_config("baseline", tmp_path), small_config("vat", tmp_path)
 
     run("hpo", monkeypatch, "--config", vat)                        
-    run("train", monkeypatch, "--config", vat)                   
+    run("train", monkeypatch, "--config", vat)
     run("train", monkeypatch, "--config", baseline)
+    assert not (tmp_path / "test" / "vat.json").exists()             # pas de test pendant l'entraînement
+    run("test", monkeypatch, "--config", vat)                       # test, une seule fois, à la fin
+    run("test", monkeypatch, "--config", baseline)
 
     summary = json.loads((tmp_path / "test" / "vat.json").read_text(encoding="utf-8"))
     assert summary["method"] == "vat" and len(summary["runs"]) == 2
