@@ -1,4 +1,0 @@
-scenario,reseaux,valeurs_eps,iterations,precision_moyenne_pct,ecart_type_pct,min_pct,max_pct,detail_pct
-1. Sans validation,5,5.0,20000,94.47,5.08,86.32,97.87,97.87 / 97.83 / 97.72 / 86.32 / 92.60
-2. Validation croisée,5,5.0,12500,93.96,5.25,85.96,97.69,97.69 / 97.41 / 97.55 / 85.96 / 91.19
-3. Validation croisée imbriquée,5,5.0 / 8.0 / 8.0 / 5.0 / 5.0,7500 / 2500 / 2500 / 7500 / 10000,83.19,8.94,71.04,95.93,85.34 / 82.55 / 71.04 / 95.93 / 81.08
