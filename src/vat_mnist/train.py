@@ -18,7 +18,6 @@ from vat_mnist.evaluate import evaluate, predict_proba, snapshot_dir
 from vat_mnist.models import MLP
 
 # Graphiques TensorBoard qui superposent entraînement, validation et test
-# (onglet « Custom Scalars »).
 TB_LAYOUT = {
     "Courbes": {
         "Erreur : entraînement, validation, test": ["Multiline", ["erreur/train", "erreur/val", "erreur/test"]],
@@ -85,16 +84,7 @@ def compute_loss(model, x_l, y_l, x_ul, method, eps=None, alpha=1.0, xi=1e-2, en
     if method != "baseline" and eps is None:
         raise ValueError(f"eps est obligatoire pour la méthode {method!r}")
 
-    #  Cross-entropy sur le lot labellisé. Baseline : lot labellisé seul.
-    #  Méthodes semi-supervisées : lot commun labellisé + non labellisé (une
-    #  seule passe, mêmes statistiques BatchNorm), puis on garde les sorties
-    #  des images labellisées.
-    if method == "baseline":
-        logits_l = model(x_l)
-    else:
-        logits = model(torch.cat([x_l, x_ul]))
-        logits_l, logits_ul = logits[: len(x_l)], logits[len(x_l):]
-    ce = F.cross_entropy(logits_l, y_l)
+    ce = F.cross_entropy(model(x_l), y_l)
     loss = ce
     logs = {"ce": ce.item()}
 
@@ -105,7 +95,7 @@ def compute_loss(model, x_l, y_l, x_ul, method, eps=None, alpha=1.0, xi=1e-2, en
         logs["lds"] = lds.item()
 
     if method == "vat_entmin":
-        ent = entropy_loss(logits_ul)
+        ent = entropy_loss(model(x_ul))
         loss = loss + entmin_weight * ent
         logs["ent"] = ent.item()
 

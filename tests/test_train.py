@@ -54,13 +54,13 @@ def test_compute_loss_termes_par_methode(method, keys):
     assert model.out.weight.grad.abs().sum() > 0              
 
 
-@pytest.mark.parametrize("method, first_batch", [
-    ("baseline", 16),            
-    ("rpt", 16 + 32),            
-    ("vat", 16 + 32),
-    ("vat_entmin", 16 + 32),
+@pytest.mark.parametrize("method, n_passes", [
+    ("baseline", 1),
+    ("rpt", 1 + 2),
+    ("vat", 1 + 3),
+    ("vat_entmin", 1 + 3 + 1),
 ])
-def test_compute_loss_lot_commun(method, first_batch):
+def test_compute_loss_lots_separes(method, n_passes):
     torch.manual_seed(0)
     model = MLP().train()
     sizes = []
@@ -68,11 +68,7 @@ def test_compute_loss_lot_commun(method, first_batch):
     x_l, y_l, x_ul = torch.rand(16, 784), torch.randint(0, 10, (16,)), torch.rand(32, 784)
     T.compute_loss(model, x_l, y_l, x_ul, method, eps=2.0)
     hook.remove()
-    assert sizes[0] == first_batch                            # première passe : la cross-entropy
-    if method != "baseline":
-        assert all(s == 32 for s in sizes[1:])                # passes de la LDS : lot non labellisé
-    if method == "vat_entmin":
-        assert len(sizes) == 1 + 3                            # entropie tirée du lot commun, sans passe en plus
+    assert sizes == [16] + [32] * (n_passes - 1)              # cross-entropy sur le lot labellisé seul
 
 
 def test_compute_loss_arguments_invalides():
