@@ -1,38 +1,68 @@
-"""Architectures : MLP (784-1200-600-300-150-10, comme dans l'article) et CNN.
 
-Le MLP est partagé par toutes les méthodes (baseline, VAT, RPT...) : la comparaison
-n'est juste que si seul l'apprentissage change, pas le réseau. On le construit
-toujours avec build_model(config["model"]).
-"""
-
+import torch
 import torch.nn as nn
 
 
-class MLP(nn.Sequential):
-    """Couches pleines ; après chaque couche cachée : BatchNorm puis ReLU.
+class GaussianNoise(nn.Module):
+    """Bruit gaussien additif"""
+    def __init__(self, std):
+        super().__init__()
+        self.std = std
 
-    layer_sizes      : [784, 1200, 600, 300, 150, 10] dans l'article (entrée ... sortie) ;
-    output_batch_norm: BatchNorm aussi sur les 10 sorties (scores avant softmax).
-    La sortie est le vecteur des 10 scores (logits), sans softmax.
+    def forward(self, x):
+        if self.training and self.std > 0:
+            return x + self.std * torch.randn_like(x)
+        return x
+
+
+class MLP(nn.Module):
+    def __init__(self, sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.5, dropout=0.0):
+        super().__init__()
+        self.hidden = nn.ModuleList()
+        for n_in, n_out in zip(sizes[:-2], sizes[1:-1]):
+            block = [nn.Linear(n_in, n_out), 
+                     nn.BatchNorm1d(n_out), 
+                     nn.ReLU(),
+                     GaussianNoise(noise_std)]
+            if dropout > 0:
+                block.append(nn.Dropout(dropout))
+            self.hidden.append(nn.Sequential(*block))
+        self.out = nn.Linear(sizes[-2], sizes[-1])
+
+    def forward(self, x):
+        for layer in self.hidden:
+            x = layer(x)
+        return self.out(x)
+
+
+MODELS = ("mlp",)
+
+
+def build_model(name="mlp", layer_sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.0, dropout=0.0):
+    """Construit le réseau nommé dans la section ``model`` d'une config.
+
+    Parameters
+    ----------
+    name : str
+        Nom du réseau, parmi ``MODELS``.
+    layer_sizes : sequence of int
+        Tailles des couches du MLP, entrée et sortie comprises.
+    noise_std : float
+        Écart-type du bruit gaussien des couches cachées.
+    dropout : float
+        Taux de dropout des couches cachées.
+
+    Returns
+    -------
+    torch.nn.Module
     """
-
-    def __init__(self, layer_sizes, output_batch_norm=False):
-        if len(layer_sizes) < 2:
-            raise ValueError(f"layer_sizes={layer_sizes} : il faut au moins l'entrée et la sortie")
-        layers = []
-        pairs = list(zip(layer_sizes[:-1], layer_sizes[1:]))
-        for n_in, n_out in pairs[:-1]:
-            layers += [nn.Linear(n_in, n_out), nn.BatchNorm1d(n_out), nn.ReLU()]
-        n_in, n_out = pairs[-1]
-        layers.append(nn.Linear(n_in, n_out))
-        if output_batch_norm:
-            layers.append(nn.BatchNorm1d(n_out))
-        super().__init__(*layers)
-
-
-def build_model(model_config):
-    """Construit le réseau décrit par la section `model` d'un fichier de configs/."""
-    name = model_config["name"]
     if name == "mlp":
-        return MLP(model_config["layer_sizes"], model_config.get("output_batch_norm", False))
-    raise ValueError(f"modèle inconnu : {name!r} (disponible : 'mlp')")
+        return MLP(sizes=list(layer_sizes), noise_std=noise_std, dropout=dropout)
+    raise ValueError(f"modèle inconnu : {name!r} (disponibles : {', '.join(MODELS)})")
+
+
+def flat_input(name):
+    """True si le réseau prend des vecteurs de 784, False s'il prend des images (1, 28, 28)."""
+    if name not in MODELS:
+        raise ValueError(f"modèle inconnu : {name!r} (disponibles : {', '.join(MODELS)})")
+    return name == "mlp"
