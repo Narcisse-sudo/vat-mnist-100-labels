@@ -12,6 +12,11 @@ Pour chaque bloc externe k (0 à 4), le bloc k est mis complètement de côté
 
 Avec 60 labels, le mini-lot labellisé est ramené à 60 s'il est plus grand.
 
+Les apprentissages internes (externe k, interne j) et (externe j, interne k) se font
+sur les mêmes 60 labels et le même lot non labellisé : un seul est fait, et son réseau
+est mesuré sur les deux blocs j et k. Il y a donc 10 apprentissages internes par ε,
+au lieu de 20.
+
 La moyenne sur les 5 blocs externes (100 images) estime l'erreur de la méthode
 « choisir ε par validation croisée, puis apprendre ». La baseline n'a pas de ε :
 seule l'étape 2 est faite. Le test officiel n'est pas utilisé.
@@ -27,14 +32,17 @@ Exemples :
 import argparse
 import json
 import logging
+import math
 import statistics
 from pathlib import Path
 
 import torch
 
 from vat_mnist import data as D
+from vat_mnist.evaluate import evaluate
+from vat_mnist.models import flat_input
 from vat_mnist.train import train_run
-from vat_mnist.utils import load_config, setup_logging, train_settings
+from vat_mnist.utils import experiment_name, load_config, setup_logging, train_settings
 
 logger = logging.getLogger("nested")
 
@@ -72,6 +80,7 @@ class NestedCV:
 
     def __init__(self, cfg, results_path, device="cpu", log_root=None):
         self.method = cfg["method"]["name"]
+        self.experiment = experiment_name(cfg)
         self.seed = cfg["nested"]["seed"]
         self.eps_grid = cfg["nested"]["eps_grid"]
         self.settings = train_settings(cfg, stage="nested")
@@ -95,21 +104,37 @@ class NestedCV:
         tmp.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
-    def _run(self, key, eps, fold, exclude):
-        """Un apprentissage (repris du fichier s'il est déjà fait) : mesures finales sur le bloc ``fold``."""
+    def _run(self, key, eps, fold, exclude, twin=None):
+        """Un apprentissage (repris du fichier s'il est déjà fait) : mesures finales sur le bloc ``fold``.
+
+        ``twin`` : ``(clé, bloc)`` d'un apprentissage identique, vu depuis l'autre bloc
+        externe (``exclude`` et ``fold`` échangés). Le réseau est aussi mesuré sur ce
+        bloc, et le résultat enregistré sous cette clé.
+        """
         if key in self.runs:
             logger.info("%s : déjà fait (val err = %.2f), ignoré", key, self.runs[key]["err"])
             return self.runs[key]
-        data = D.load_data(seed=self.seed, fold=fold, exclude=exclude)
+        flatten = flat_input(self.settings["model_name"])
+        data = D.load_data(seed=self.seed, fold=fold, exclude=exclude, flatten=flatten)
         logger.info("%s : %d labels appris, %d en validation, %d non labellisées",
                     key, len(data["x_l"]), len(data["x_val"]), len(data["x_ul"]))
         settings = dict(self.settings, batch_size_l=min(self.settings["batch_size_l"], len(data["x_l"])))
-        _, history = train_run(
+        model, history = train_run(
             data, self.method, seed=self.seed, eps=eps,
-            log_dir=None if self.log_root is None else self.log_root / self.method / key,
+            log_dir=None if self.log_root is None else self.log_root / self.experiment / key,
             device=self.device, **settings,
         )
         self.runs[key] = {"eps": eps, "ce": history[-1]["ce"], "err": history[-1]["err"]}
+
+        if twin is not None and twin[0] not in self.runs:
+            twin_key, twin_fold = twin
+            twin_data = D.load_data(seed=self.seed, fold=twin_fold, exclude=[fold], flatten=flatten)
+            if not (torch.equal(twin_data["idx_l"], data["idx_l"]) and torch.equal(twin_data["idx_ul"], data["idx_ul"])):
+                raise RuntimeError(f"{key} et {twin_key} n'apprennent pas sur les mêmes images")
+            metrics = evaluate(model, twin_data["x_val"].to(self.device), twin_data["y_val"].to(self.device))
+            self.runs[twin_key] = {"eps": eps, "ce": metrics["ce"], "err": metrics["err"], "reseau_de": key}
+            logger.info("%s : même réseau que %s, mesuré sur le bloc %d (val err = %.2f)",
+                        twin_key, key, twin_fold, metrics["err"])
         self._save()
         return self.runs[key]
 
@@ -127,7 +152,8 @@ class NestedCV:
             eps = None
             if self.eps_grid:
                 inner = [j for j in range(D.N_FOLDS) if j != k]
-                inner_ce = {e: [self._run(f"externe{k}/eps{e}/interne{j}", e, j, [k])["ce"] for j in inner]
+                inner_ce = {e: [self._run(f"externe{k}/eps{e}/interne{j}", e, j, [k],
+                                          twin=(f"externe{j}/eps{e}/interne{k}", k))["ce"] for j in inner]
                             for e in self.eps_grid}
                 eps = choose_eps(inner_ce)
                 logger.info("Bloc externe %d : ε choisi = %s (ce moyenne interne : %s)", k, eps,
@@ -162,10 +188,10 @@ def main():
     if args.n_updates is not None:
         cfg["nested"]["n_updates"] = args.n_updates
     method, nested, paths = cfg["method"]["name"], cfg["nested"], cfg["paths"]
-    results_path = Path(paths["results"]) / "imbriquee" / f"{method}_seed{nested['seed']}.json"
+    results_path = Path(paths["results"]) / "imbriquee" / f"{experiment_name(cfg)}_seed{nested['seed']}.json"
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    n_runs = D.N_FOLDS * (len(nested["eps_grid"] or []) * (D.N_FOLDS - 1) + 1)
+    n_runs = len(nested["eps_grid"] or []) * math.comb(D.N_FOLDS, 2) + D.N_FOLDS
     logger.info("Validation croisée imbriquée | %s | graine %d | grille %s | %d pas | %d apprentissages | %s",
                 method, nested["seed"], nested["eps_grid"], nested["n_updates"], n_runs, device)
     logger.info("Résultats : %s", results_path)

@@ -15,7 +15,7 @@ LOG_DATEFMT = "%H:%M:%S"
 CONFIG_KEYS = {
     "method": {"name", "alpha", "xi", "entmin_weight"},
     "data": {"n_train", "n_labeled", "n_folds"},
-    "model": {"layer_sizes", "noise_std", "dropout"},
+    "model": {"name", "layer_sizes", "noise_std", "dropout"},
     "train": {"seeds", "eps", "eps_per_seed", "lr", "lr_schedule", "lr_decay", "decay_every",
               "n_updates", "decay_start",
               "batch_size_l", "batch_size_ul", "log_every", "eval_every", "checkpoint_every",
@@ -66,6 +66,20 @@ def load_config(path):
     return cfg
 
 
+def experiment_name(cfg):
+    """Nom de l'expérience : la méthode, suivie du réseau s'il ne s'agit pas du MLP.
+
+    Sert à nommer les études Optuna, les résultats et les points de reprise, pour
+    que deux réseaux ne partagent jamais les mêmes résultats.
+
+    Examples
+    --------
+    ``vat`` pour le MLP, ``vat_cnn`` pour un CNN.
+    """
+    method, model = cfg["method"]["name"], cfg["model"].get("name", "mlp")
+    return method if model == "mlp" else f"{method}_{model}"
+
+
 def train_settings(cfg, stage="train"):
   
     method, model, train = cfg["method"], cfg["model"], cfg["train"]
@@ -73,6 +87,7 @@ def train_settings(cfg, stage="train"):
         "alpha": method.get("alpha", 1.0),
         "xi": method.get("xi", 1e-2),
         "entmin_weight": method.get("entmin_weight", 1.0),
+        "model_name": model.get("name", "mlp"),
         "layer_sizes": model["layer_sizes"],
         "noise_std": model["noise_std"],
         "dropout": model["dropout"],

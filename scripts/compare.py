@@ -27,7 +27,7 @@ import numpy as np
 import optuna
 
 from vat_mnist import visualize as V
-from vat_mnist.utils import load_config, setup_logging
+from vat_mnist.utils import experiment_name, load_config, setup_logging
 
 logger = logging.getLogger("compare")
 
@@ -104,17 +104,20 @@ def eps_curves(cfgs):
     for cfg in cfgs:
         if "hpo" not in cfg:
             continue
-        method = cfg["method"]["name"]
-        study_name = f"{method}_seed{cfg['hpo']['seed']}"
+        method, experiment = cfg["method"]["name"], experiment_name(cfg)
+        study_name = f"{experiment}_seed{cfg['hpo']['seed']}"
         try:
             study = optuna.load_study(study_name=study_name, storage=cfg["paths"]["storage"])
         except KeyError:
-            logger.warning("Étude %s absente : courbe de ε ignorée pour %s", study_name, method)
+            logger.warning("Étude %s absente : courbe de ε ignorée pour %s", study_name, experiment)
             continue
         points = [(t.params["eps"], t.value, t.state == optuna.trial.TrialState.COMPLETE)
                   for t in study.trials if t.state in finished and t.value is not None]
         if points:
-            curves[LABELS.get(method, method)] = points
+            label = LABELS.get(method, method)
+            if experiment != method:
+                label += f" ({experiment})"
+            curves[label] = points
     return curves
 
 

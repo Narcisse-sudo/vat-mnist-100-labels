@@ -11,6 +11,7 @@ data:
   n_folds: 5              
 
 model:
+  name: mlp               # réseau : mlp
   layer_sizes: [784, 1200, 600, 300, 150, 10]
   noise_std: 0.0        
   dropout: 0.0            

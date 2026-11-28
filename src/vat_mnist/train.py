@@ -15,7 +15,7 @@ from torch.utils.tensorboard import SummaryWriter
 from vat_mnist import visualize as V
 from vat_mnist.data import infinite_batches
 from vat_mnist.evaluate import evaluate, predict_proba, snapshot_dir
-from vat_mnist.models import MLP
+from vat_mnist.models import build_model
 
 # Graphiques TensorBoard qui superposent entraînement, validation et test
 TB_LAYOUT = {
@@ -185,6 +185,7 @@ def train_run(
     decay_every=500,
     batch_size_l=64,
     batch_size_ul=256,
+    model_name="mlp",
     layer_sizes=(784, 1200, 600, 300, 150, 10),
     noise_std=0.5,
     dropout=0.0,
@@ -198,15 +199,15 @@ def train_run(
     image_every=None,
     n_images=16,
 ):
-    """Entraîne un MLP avec une méthode.
+    """Entraîne un réseau (``model_name``, voir ``models.build_model``) avec une méthode.
 
     ``lr_schedule``, ``lr_decay``, ``decay_every`` : calendrier du learning rate
     (voir ``make_optimizer``).
     """
 
     torch.manual_seed(seed)
-    layer_sizes = list(layer_sizes)  
-    model = MLP(sizes=layer_sizes, noise_std=noise_std, dropout=dropout).to(device)
+    layer_sizes = list(layer_sizes)
+    model = build_model(model_name, layer_sizes=layer_sizes, noise_std=noise_std, dropout=dropout).to(device)
     model.train()
 
 
@@ -237,7 +238,7 @@ def train_run(
         "entmin_weight": entmin_weight, "lr": lr, "n_updates": n_updates,
         "decay_start": decay_start, "lr_schedule": lr_schedule, "lr_decay": lr_decay,
         "decay_every": decay_every, "batch_size_l": batch_size_l,
-        "batch_size_ul": batch_size_ul, "layer_sizes": layer_sizes,
+        "batch_size_ul": batch_size_ul, "model_name": model_name, "layer_sizes": layer_sizes,
         "noise_std": noise_std, "dropout": dropout,
     }
 
@@ -245,7 +246,8 @@ def train_run(
     start, history, sums, train_curve = 0, [], {}, []
     if checkpoint_path is not None and Path(checkpoint_path).exists():
         ckpt = torch.load(checkpoint_path, map_location=device, weights_only=True)
-        if ckpt["config"] != config:
+        # Les points de reprise antérieurs au choix du modèle sont des MLP.
+        if {"model_name": "mlp", **ckpt["config"]} != config:
             raise ValueError(
                 f"{checkpoint_path} vient d'un autre entraînement : "
                 f"{ckpt['config']} au lieu de {config}"

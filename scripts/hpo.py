@@ -19,8 +19,9 @@ import torch
 
 from vat_mnist import data as D
 from vat_mnist import visualize as V
+from vat_mnist.models import flat_input
 from vat_mnist.train import train_run
-from vat_mnist.utils import load_config, setup_logging, train_settings
+from vat_mnist.utils import experiment_name, load_config, setup_logging, train_settings
 
 logger = logging.getLogger("hpo")
 
@@ -41,6 +42,7 @@ class HypOpt:
 
     def __init__(self, cfg, device, log_root):
         self.method = cfg["method"]["name"]
+        self.experiment = experiment_name(cfg)
         self.seed = cfg["hpo"]["seed"]
         self.eps_grid = cfg["hpo"]["eps_grid"]
         self.settings = train_settings(cfg, stage="hpo")
@@ -72,7 +74,7 @@ class HypOpt:
         ces, errs, curves = [], [], []
         for k in range(D.N_FOLDS):
             # a. Données du bloc k : 80 labels pour apprendre, 20 pour valider.
-            data = D.load_data(seed=self.seed, fold=k)
+            data = D.load_data(seed=self.seed, fold=k, flatten=flat_input(self.settings["model_name"]))
 
             # b. Entraînement, avec un dossier TensorBoard par (ε, bloc).
             _, history = train_run(
@@ -80,7 +82,7 @@ class HypOpt:
                 self.method,
                 seed=self.seed,
                 eps=eps,
-                log_dir=self.log_root / self.method / f"eps{eps}" / f"fold{k}",
+                log_dir=self.log_root / self.experiment / f"eps{eps}" / f"fold{k}",
                 device=self.device,
                 **self.settings,  # réglages de la config (section hpo pour les pas)
             )
@@ -209,16 +211,17 @@ def main():
     if args.storage is not None:
         cfg["paths"]["storage"] = args.storage
     hpo, paths = cfg["hpo"], cfg["paths"]
+    experiment = experiment_name(cfg)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     logger.info("Recherche de eps | %s | config %s | graine %d | %d pas par bloc | %s",
-                method, args.config, hpo["seed"], hpo["n_updates"], device)
+                experiment, args.config, hpo["seed"], hpo["n_updates"], device)
     logger.info("Grille de eps : %s | base Optuna : %s", hpo["eps_grid"], paths["storage"])
 
     #  Créer l'étude, ou la reprendre si elle existe déjà dans la base.
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(
-        study_name=f"{method}_seed{hpo['seed']}",
+        study_name=f"{experiment}_seed{hpo['seed']}",
         storage=paths["storage"],
         # Pas d'arrêt anticipé avant quelques ε terminés, ni avant quelques blocs.
         pruner=optuna.pruners.MedianPruner(n_startup_trials=hpo["pruner_startup_trials"],
@@ -246,8 +249,8 @@ def main():
         logger.info(f"{t.params['eps']:>6} | {ce:>10} | {err:>11} | {t.state.name}")
     logger.info("Meilleur eps : %s (ce moyenne = %.4f)", study.best_params["eps"], study.best_value)
     fig = save_validation_curves(
-        study, Path(paths["figures"]) / "hpo" / f"{method}_seed{hpo['seed']}_courbes_validation.png",
-        title=f"{method} : validation croisée, courbes moyennes sur les blocs")
+        study, Path(paths["figures"]) / "hpo" / f"{experiment}_seed{hpo['seed']}_courbes_validation.png",
+        title=f"{experiment} : validation croisée, courbes moyennes sur les blocs")
     if fig is not None:
         logger.info("Courbes de validation moyennes : %s", fig)
 

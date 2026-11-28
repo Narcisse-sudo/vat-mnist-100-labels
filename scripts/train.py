@@ -23,22 +23,24 @@ import torch
 
 from vat_mnist import data as D
 from vat_mnist.evaluate import test_model
+from vat_mnist.models import flat_input
 from vat_mnist.train import train_run
-from vat_mnist.utils import load_config, setup_logging, train_settings
+from vat_mnist.utils import experiment_name, load_config, setup_logging, train_settings
 
 logger = logging.getLogger("train")
 
 
-def choose_eps(method, eps, storage, hpo_seed):
-   
-   
+def choose_eps(method, eps, storage, hpo_seed, experiment=None):
+    """ε de l'entraînement final : None pour la baseline, sinon ``eps`` s'il est fixé,
+    sinon le meilleur ε de l'étude ``<experiment>_seed<hpo_seed>`` (``experiment`` :
+    nom de l'expérience, ``method`` par défaut)."""
     if method == "baseline":
         return None
     if eps is not None:
         logger.info("eps = %s (fixé dans la config ou par --eps)", eps)
         return eps
 
-    study_name = f"{method}_seed{hpo_seed}"
+    study_name = f"{experiment or method}_seed{hpo_seed}"
     try:
         study = optuna.load_study(study_name=study_name, storage=storage)
     except KeyError:
@@ -83,6 +85,7 @@ def main():
     if args.storage is not None:
         paths["storage"] = args.storage
     settings = train_settings(cfg, stage="train")
+    experiment = experiment_name(cfg)
     ckpt_root, log_root = Path(paths["checkpoints"]), Path(paths["logs"]) / "train"
 
     # 2. Machine de calcul.
@@ -95,14 +98,14 @@ def main():
     for seed in train["seeds"]:
       
         hpo_seed = seed if train["eps_per_seed"] else cfg.get("hpo", {}).get("seed", 0)
-        eps = choose_eps(method, train["eps"], paths["storage"], hpo_seed)
-        name = f"{method}_seed{seed}" if eps is None else f"{method}_eps{eps}_seed{seed}"
+        eps = choose_eps(method, train["eps"], paths["storage"], hpo_seed, experiment)
+        name = f"{experiment}_seed{seed}" if eps is None else f"{experiment}_eps{eps}_seed{seed}"
         checkpoint = ckpt_root / f"{name}.pt"
         logger.info("===== %s =====", name)
 
         # Entraînement : 100 labels et 40 000 images
         train_run(
-            D.load_data(seed=seed),
+            D.load_data(seed=seed, flatten=flat_input(settings["model_name"])),
             method,
             seed=seed,
             eps=eps,

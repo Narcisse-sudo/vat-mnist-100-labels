@@ -4,12 +4,13 @@ pour l'entraînement final (scripts/train.py).
 """
 
 import importlib.util
+import json
 from pathlib import Path
 
 import optuna
 import pytest
 
-from vat_mnist.utils import load_config
+from vat_mnist.utils import experiment_name, load_config
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -103,7 +104,18 @@ def test_choose_eps(tmp_path):
         study.tell(t, value)
     assert train_script.choose_eps("vat", None, storage, 0) == 3.0        
     with pytest.raises(ValueError):
-        train_script.choose_eps("vat", None, storage, 1)                
+        train_script.choose_eps("vat", None, storage, 1)
+    # Une expérience CNN ne relit jamais l'étude du MLP.
+    assert train_script.choose_eps("vat", None, storage, 0, "vat") == 3.0
+    with pytest.raises(ValueError, match="vat_cnn_seed0"):
+        train_script.choose_eps("vat", None, storage, 0, "vat_cnn")
+
+
+def test_nom_experience():
+    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / "vat.yaml")
+    assert experiment_name(cfg) == "vat"
+    cfg["model"]["name"] = "cnn"
+    assert experiment_name(cfg) == "vat_cnn"
 
 
 # --------------------------------------------------------------------------- #
@@ -139,22 +151,34 @@ def test_nested_deroulement_et_reprise(method, tmp_path, monkeypatch):
     grid = cfg["nested"]["eps_grid"] or []
     calls = []
 
+    def ce_of(eps):
+        return 0.1 if eps in (None, 2.0) else 0.5             # ε = 2 meilleur sur les blocs internes
+
     def fake_train_run(data, method, seed, eps, **kwargs):
         # Fuite interdite : le bloc de validation n'est ni appris ni dans le lot non labellisé.
         val = set(data["idx_val"].tolist())
         assert not val & set(data["idx_l"].tolist()) and not val & set(data["idx_ul"].tolist())
         assert kwargs["batch_size_l"] <= len(data["y_l"])
         calls.append((len(data["y_l"]), eps))
-        ce = 0.1 if eps in (None, 2.0) else 0.5               # ε = 2 meilleur sur les blocs internes
-        return None, [{"step": kwargs["n_updates"], "ce": ce, "err": 0.05}]
+        return eps, [{"step": kwargs["n_updates"], "ce": ce_of(eps), "err": 0.05}]
+
+    def fake_evaluate(model, x, y):
+        # Le réseau (ici son ε) est mesuré sur l'autre bloc, absent de son apprentissage.
+        assert len(y) == 20
+        return {"ce": ce_of(model), "err": 0.05}
 
     monkeypatch.setattr(nested, "train_run", fake_train_run)
+    monkeypatch.setattr(nested, "evaluate", fake_evaluate)
     path = tmp_path / "imbriquee.json"
     summary = nested.NestedCV(cfg, path).run()
 
-    n_inner = 5 * len(grid) * 4
+    # Un apprentissage par paire de blocs internes et par ε : 10 au lieu de 20.
+    n_inner = 10 * len(grid)
     assert len(calls) == n_inner + 5
     assert sum(n == 60 for n, _ in calls) == n_inner and sum(n == 80 for n, _ in calls) == 5
+    runs = json.loads(path.read_text(encoding="utf-8"))["runs"]
+    assert len(runs) == 20 * len(grid) + 5
+    assert sum("reseau_de" in r for r in runs.values()) == n_inner
     assert [o["eps"] for o in summary["outer"]] == [2.0 if grid else None] * 5
     assert summary["err_mean"] == pytest.approx(0.05)
 
