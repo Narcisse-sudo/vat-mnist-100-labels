@@ -33,7 +33,7 @@ from pathlib import Path
 import torch
 import yaml
 
-from vat_mnist.data import load_data, load_folds
+from vat_mnist.data import REPO, load_data, load_folds
 from vat_mnist.evaluate import FIGURES_DIR, RESULTS_DIR, plot_curves, plot_validation
 from vat_mnist.train import save_checkpoint, train
 
@@ -100,6 +100,16 @@ def get_param(config, param):
 
 def value_label(value):
     return "" if value is None else str(value)
+
+
+def _relative(path):
+    """Chemin écrit dans les tableaux : relatif au dépôt (results/checkpoints/...), le même chez tous."""
+    if not path:
+        return ""
+    try:
+        return Path(path).resolve().relative_to(REPO).as_posix()
+    except ValueError:
+        return Path(path).as_posix()
 
 
 def _as_number(text):
@@ -229,7 +239,7 @@ def run_search(config, scenario, seed, folds, values, iterations, every, outer_f
             append_validation([{"experience": name, "bloc_externe": outer, "parametre": param or "",
                                 "valeur": value_label(value), "bloc": fold, "iteration": h["iteration"],
                                 "precision_train": round(h["precision_train"], 4),
-                                "precision_val": round(h["precision_val"], 4), "checkpoint": h.get("checkpoint", "")}
+                                "precision_val": round(h["precision_val"], 4), "checkpoint": _relative(h.get("checkpoint", ""))}
                                for h in history], out)
 
     rows = [r for r in read_validation(out) if r["bloc_externe"] == outer]

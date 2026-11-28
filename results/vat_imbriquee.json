@@ -1,0 +1,42 @@
+{
+ "blocs_externes": {
+  "0": {
+   "parametre": "vat.eps",
+   "valeur": 5.0,
+   "iterations": 7500,
+   "precision_val_interne": 0.6875,
+   "precision_bloc_externe": 0.949999988079071
+  },
+  "1": {
+   "parametre": "vat.eps",
+   "valeur": 8.0,
+   "iterations": 2500,
+   "precision_val_interne": 0.8,
+   "precision_bloc_externe": 0.8500000238418579
+  },
+  "2": {
+   "parametre": "vat.eps",
+   "valeur": 8.0,
+   "iterations": 2500,
+   "precision_val_interne": 0.575,
+   "precision_bloc_externe": 0.6499999761581421
+  },
+  "3": {
+   "parametre": "vat.eps",
+   "valeur": 5.0,
+   "iterations": 7500,
+   "precision_val_interne": 0.7375,
+   "precision_bloc_externe": 1.0
+  },
+  "4": {
+   "parametre": "vat.eps",
+   "valeur": 5.0,
+   "iterations": 10000,
+   "precision_val_interne": 0.7,
+   "precision_bloc_externe": 0.800000011920929
+  }
+ },
+ "experience": "vat",
+ "precision_moyenne": 0.85,
+ "precision_ecart_type": 0.13693064481742748
+}
