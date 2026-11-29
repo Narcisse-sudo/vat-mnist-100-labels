@@ -15,8 +15,8 @@ Puis il écrit le résumé de la config (moyenne ± écart-type sur les graines)
 Rien n'est choisi ici : ε et le nombre de pas ont été choisis sur la validation.
 
 Exemples :
-    uv run python scripts/test.py --config configs/vat.yaml
-    uv run python scripts/test.py --config configs/baseline.yaml
+    uv run python scripts/test.py --config configs/vat_cnn.yaml
+    uv run python scripts/test.py --config configs/sup_cnn.yaml
 """
 
 import argparse
@@ -29,12 +29,12 @@ from pathlib import Path
 import torch
 
 from vat_mnist.evaluate import test_model
-from vat_mnist.utils import load_config, setup_logging
+from vat_mnist.utils import load_config, model_fingerprint, setup_logging
 
 logger = logging.getLogger("test")
 
 RESULTS_COLUMNS = ["experience", "config", "modele", "graine", "eps", "n_updates",
-                   "erreur_test", "precision_test", "f1_macro", "checkpoint"]
+                   "erreur_test", "precision_test", "f1_macro", "checkpoint", "empreinte"]
 
 
 def read_results(path):
@@ -70,6 +70,7 @@ def summarize(runs, config, method, n_updates):
 
 
 def main():
+    """Teste les réseaux finaux pas encore testés d'une config, puis écrit son résumé."""
     parser = argparse.ArgumentParser(description="Test final, une seule fois par réseau")
     parser.add_argument("--config", type=Path, required=True, help="config de l'expérience")
     parser.add_argument("--force", action="store_true", help="retester un réseau déjà testé")
@@ -81,14 +82,24 @@ def main():
     cfg = load_config(args.config)
     paths = cfg["paths"]
     out_dir = Path(paths["results"])
-    manifest_path = out_dir / f"{args.config.stem}_modeles.json"
+    stem = args.config.stem
+    manifest_path = out_dir / f"{stem}_modeles.json"
     if not manifest_path.exists():
         raise SystemExit(f"{manifest_path} absent : lancez d'abord scripts/train.py --config {args.config}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     results_csv = out_dir / "resultats.csv"
     runs_dir = out_dir / "runs"
-    tested = {r["modele"] for r in read_results(results_csv)}
+    tested = {r["modele"]: r.get("empreinte") for r in read_results(results_csv)}
     device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    # Contrôles avant tout test : une seule campagne, aucun réseau modifié depuis son test.
+    if len({json.dumps(e.get("reglages"), sort_keys=True) for e in manifest.values()}) > 1:
+        raise SystemExit(f"{manifest_path} mélange des entraînements aux réglages différents : aucun test lancé.")
+    fingerprints = {name: model_fingerprint(entry["checkpoint"]) for name, entry in manifest.items()}
+    changed = [n for n, f in fingerprints.items() if n in tested and tested[n] != f]
+    if changed and not args.force:
+        raise SystemExit(f"Réseaux modifiés depuis leur test : {', '.join(sorted(changed))}. Le test a déjà "
+                         "servi ; --force le relance, à signaler dans le rapport.")
 
     for name, entry in sorted(manifest.items()):
         if name in tested and not args.force:
@@ -97,13 +108,15 @@ def main():
         result = test_model(entry["checkpoint"], device=device, log_dir=entry.get("log_dir"),
                             out_dir=out_dir / "probs", figures_dir=Path(paths["figures"]) / "modeles")
         result["checkpoint"] = entry["checkpoint"]
+        result["empreinte"] = fingerprints[name]
         runs_dir.mkdir(parents=True, exist_ok=True)
         (runs_dir / f"{name}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
         save_result({"experience": entry["experience"], "config": entry["config"], "modele": name,
                      "graine": result["seed"], "eps": "" if result["eps"] is None else result["eps"],
                      "n_updates": result["n_updates"], "erreur_test": round(100 * result["test_err"], 2),
                      "precision_test": round(100 * result["test_acc"], 2),
-                     "f1_macro": round(result["test_f1_macro"], 4), "checkpoint": entry["checkpoint"]},
+                     "f1_macro": round(result["test_f1_macro"], 4), "checkpoint": entry["checkpoint"],
+                     "empreinte": fingerprints[name]},
                     results_csv)
 
     # Résumé de la config, à partir de tous ses réseaux testés.
@@ -122,7 +135,7 @@ def main():
         logger.info("Erreur de test : %.2f ± %.2f %% | exactitude %.2f ± %.2f %% | F1 macro %.4f ± %.4f "
                     "(%d réseaux)", summary["err_mean"], summary["err_std"], summary["acc_mean"],
                     summary["acc_std"], summary["f1_macro_mean"], summary["f1_macro_std"], len(runs))
-    out = out_dir / f"{args.config.stem}.json"
+    out = out_dir / f"{stem}.json"
     out.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     logger.info("Résumé écrit dans %s ; une ligne par réseau dans %s", out, results_csv)
 

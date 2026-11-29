@@ -5,7 +5,6 @@ description = "Classification MNIST avec 100 labels : Virtual Adversarial Traini
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "google>=3.0.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.3",
     "optuna>=5.1.0",

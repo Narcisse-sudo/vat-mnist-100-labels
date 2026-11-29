@@ -1,10 +1,12 @@
+"""Architectures : MLP (784-1200-600-300-150-10, comme dans l'article) et CNN."""
 
 import torch
 import torch.nn as nn
 
 
 class GaussianNoise(nn.Module):
-    """Bruit gaussien additif"""
+    """Bruit gaussien additif, à l'apprentissage seulement."""
+
     def __init__(self, std):
         super().__init__()
         self.std = std
@@ -16,12 +18,18 @@ class GaussianNoise(nn.Module):
 
 
 class MLP(nn.Module):
+    """Perceptron multicouche : Linear, BatchNorm, ReLU et bruit gaussien par couche cachée.
+
+    Un dropout est ajouté à chaque couche cachée si ``dropout`` est positif. La sortie
+    donne les 10 scores bruts (sans softmax).
+    """
+
     def __init__(self, sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.5, dropout=0.0):
         super().__init__()
         self.hidden = nn.ModuleList()
         for n_in, n_out in zip(sizes[:-2], sizes[1:-1]):
-            block = [nn.Linear(n_in, n_out), 
-                     nn.BatchNorm1d(n_out), 
+            block = [nn.Linear(n_in, n_out),
+                     nn.BatchNorm1d(n_out),
                      nn.ReLU(),
                      GaussianNoise(noise_std)]
             if dropout > 0:
@@ -35,15 +43,50 @@ class MLP(nn.Module):
         return self.out(x)
 
 
+class CNN(nn.Module):
+    """CNN à trois blocs, adapté aux images 1 x 28 x 28.
+
+    Architecture du TP de transfert d'apprentissage du cours. Chaque bloc : convolution
+    3 x 3 de marge 1, BatchNorm, ReLU, bruit gaussien, max pooling 2 x 2, soit
+    28 -> 14 -> 7 -> 3. Classifieur : 1152 -> 256, ReLU, dropout, 256 -> 10 scores.
+    """
+
+    IMAGE_SIZE = 28
+
+    def __init__(self, channels=(32, 64, 128), hidden_size=256, noise_std=0.0, dropout=0.5):
+        super().__init__()
+        blocks, n_in, size = [], 1, self.IMAGE_SIZE
+        for n_out in channels:
+            blocks += [
+                nn.Conv2d(n_in, n_out, kernel_size=3, padding=1),
+                nn.BatchNorm2d(n_out),
+                nn.ReLU(),
+                GaussianNoise(noise_std),
+                nn.MaxPool2d(2),
+            ]
+            n_in, size = n_out, size // 2
+        self.features = nn.Sequential(*blocks)
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(n_in * size * size, hidden_size),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_size, 10),
+        )
+
+    def forward(self, x):
+        return self.classifier(self.features(x))
+
+
 def _mlp(layer_sizes=(784, 1200, 600, 300, 150, 10), noise_std=0.0, dropout=0.0):
     return MLP(sizes=list(layer_sizes), noise_std=noise_std, dropout=dropout)
 
 
 # Réseaux disponibles : nom -> (constructeur, entrée aplatie en vecteurs de 784 ?).
-# Pour ajouter un réseau (ex. le CNN) : écrire son constructeur, qui reçoit en arguments
+# Pour ajouter un réseau : écrire son constructeur, qui reçoit en arguments
 # nommés les autres clés de sa section ``model``, et l'ajouter ici. Rien d'autre à
 # changer : l'entraînement, la recherche et le test passent la section ``model`` entière.
-REGISTRY = {"mlp": (_mlp, True)}
+REGISTRY = {"mlp": (_mlp, True), "cnn": (CNN, False)}
 MODELS = tuple(REGISTRY)
 
 
@@ -59,7 +102,8 @@ def build_model(name="mlp", **options):
     **options
         Les autres clés de la section ``model``, propres au réseau. Pour le MLP :
         ``layer_sizes`` (tailles des couches, entrée et sortie comprises),
-        ``noise_std`` (bruit gaussien des couches cachées), ``dropout``.
+        ``noise_std`` (bruit gaussien des couches cachées), ``dropout``. Pour le
+        CNN : ``channels``, ``hidden_size``, ``noise_std``, ``dropout``.
 
     Returns
     -------

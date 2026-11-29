@@ -90,7 +90,7 @@ def virtual_adversarial_perturbation(model, x, eps, xi=1e-2, n_power=1, seed=0):
     model : torch.nn.Module
         Classifieur renvoyant des logits.
     x : torch.Tensor
-        Lot d'images, de forme (B, 784).
+        Lot d'images : (B, 784) ou (B, 1, 28, 28).
     eps : float
         Norme L2 de la perturbation, pour chaque image.
     xi : float, optional
@@ -131,7 +131,7 @@ def perturbation_figure(model, x, eps, xi=1e-2, n_power=1, labels=None, title=No
     model : torch.nn.Module
         Classifieur renvoyant des logits.
     x : torch.Tensor
-        Images, de forme (B, 784).
+        Images : (B, 784) ou (B, 1, 28, 28).
     eps, xi, n_power : float, float, int
         Réglages de la perturbation (voir ``virtual_adversarial_perturbation``).
     labels : torch.Tensor, optional
@@ -248,8 +248,8 @@ def learning_curves_figure(train_curve, test_curve=None, val_curve=None, title=N
         Évaluations sur les images labellisées d'entraînement
         (``{"step", "train_err", "train_ce", ...}``), enregistrées par ``train_run``.
     test_curve : list of dict, optional
-        Évaluations des instantanés sur le test (``{"step", "err", "ce"}``),
-        calculées après l'entraînement par ``test_model``.
+        Évaluations sur le test (``{"step", "err", "ce"}``), si l'on en dispose. Les
+        scripts du projet n'en passent pas : le test ne sert qu'au réseau final.
     val_curve : list of dict, optional
         Évaluations sur le bloc de validation (``{"step", "err", "ce"}``).
     title : str, optional
@@ -315,33 +315,6 @@ def comparison_figure(rows, metric="err", ylabel="erreur de test (%)", title=Non
     return fig
 
 
-def methods_curves_figure(curves, title=None):
-    """Erreur de test en fonction du pas, une courbe par méthode.
-
-    Parameters
-    ----------
-    curves : dict
-        ``{méthode: test_curve}``, chaque ``test_curve`` étant une liste de
-        ``{"step", "err"}`` (renvoyée par ``test_model``).
-    title : str, optional
-        Titre de la figure.
-
-    Returns
-    -------
-    matplotlib.figure.Figure
-    """
-    fig = Figure(figsize=(6.5, 4), layout="constrained")
-    ax = fig.subplots()
-    for method, curve in curves.items():
-        ax.plot([p["step"] for p in curve], [100 * p["err"] for p in curve], "-o", markersize=4, label=method)
-    ax.set_xlabel("pas d'entraînement")
-    ax.set_ylabel("erreur de test (%)")
-    ax.grid(alpha=0.3)
-    ax.legend()
-    ax.set_title(title or "Erreur de test au cours de l'entraînement (meilleure graine)")
-    return fig
-
-
 def eps_curve_figure(curves, title=None):
     """Cross-entropie de validation (validation croisée) en fonction de ε.
 
@@ -349,7 +322,7 @@ def eps_curve_figure(curves, title=None):
     ----------
     curves : dict
         ``{méthode: [(eps, ce_moyenne, terminé), ...]}`` ; ``terminé`` vaut False
-        pour un essai arrêté tôt (point creux, moyenne des seuls blocs faits).
+        pour une moyenne calculée sur une partie des blocs (point creux).
     title : str, optional
         Titre de la figure.
 
@@ -369,12 +342,12 @@ def eps_curve_figure(curves, title=None):
     ax.set_ylabel("cross-entropie de validation (moyenne des blocs)")
     ax.grid(alpha=0.3)
     ax.legend()
-    ax.set_title(title or "Choix de ε par validation croisée (points creux : essais arrêtés tôt)")
+    ax.set_title(title or "Choix de ε par validation croisée")
     return fig
 
 
 def cv_curves_figure(curves, title=None):
-    """Courbes de validation moyennes sur les blocs, une par valeur de ε.
+    """Courbes de validation moyennes sur les blocs, une par combinaison de réglages.
 
     Parameters
     ----------
@@ -382,8 +355,7 @@ def cv_curves_figure(curves, title=None):
         ``{étiquette: [historique du bloc 0, historique du bloc 1, ...]}``, chaque
         historique étant la liste ``{"step", "err", "ce"}`` renvoyée par ``train_run``.
         La moyenne est prise, à chaque pas, sur les blocs qui ont ce pas ; une
-        courbe calculée sur moins de blocs que les autres (essai arrêté tôt) est
-        tracée en pointillés.
+        courbe calculée sur moins de blocs que les autres est tracée en pointillés.
     title : str, optional
         Titre de la figure.
 

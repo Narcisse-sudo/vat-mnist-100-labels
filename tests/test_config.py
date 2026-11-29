@@ -12,6 +12,7 @@ from vat_mnist.utils import load_config, train_settings
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 METHODS = ["baseline", "rpt", "vat", "vat_entmin"]
+NAMES = {"baseline": "sup_mlp", "rpt": "rpt_mlp", "vat": "vat_mlp", "vat_entmin": "vatent_mlp"}
 
 
 def write(tmp_path, cfg):
@@ -22,7 +23,7 @@ def write(tmp_path, cfg):
 
 
 def raw(method):
-    return yaml.safe_load((CONFIGS / f"{method}.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load((CONFIGS / f"{NAMES[method]}.yaml").read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------- #
@@ -30,47 +31,48 @@ def raw(method):
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("method", METHODS)
 def test_configs_du_projet_valides(method):
-    cfg = load_config(CONFIGS / f"{method}.yaml")
+    cfg = load_config(CONFIGS / f"{NAMES[method]}.yaml")
     assert cfg["method"]["name"] == method                    # un fichier par méthode
-    assert ("hpo" in cfg) == (method != "baseline")           # recherche de ε sauf pour la baseline
-    for stage in ["train", "nested"] + (["hpo"] if method != "baseline" else []):
+    assert ("eps" in cfg["hpo"]["etapes"][0]) == (method != "baseline")  # ε d'abord, sauf baseline
+    for stage in ["train", "nested", "hpo"]:
         settings = train_settings(cfg, stage)
-        assert set(settings) <= set(T.train_run.__code__.co_varnames)  # arguments de train_run
+        assert set(settings) <= set(T._train_run.__code__.co_varnames)  # arguments de train_run
 
 
 def test_configs_coherentes_entre_methodes():
-    cfgs = {m: load_config(CONFIGS / f"{m}.yaml") for m in METHODS}
+    cfgs = {m: load_config(CONFIGS / f"{NAMES[m]}.yaml") for m in METHODS}
     # Même modèle et mêmes réglages d'entraînement : seule la méthode change.
     for m in METHODS[1:]:
         assert cfgs[m]["model"] == cfgs["baseline"]["model"]
         assert cfgs[m]["train"] == cfgs["baseline"]["train"]
         assert cfgs[m]["paths"] == cfgs["baseline"]["paths"]
-    assert cfgs["rpt"]["hpo"] == cfgs["vat"]["hpo"] == cfgs["vat_entmin"]["hpo"]
+    # RPT et VAT + entropie : mêmes réglages communs (repris de VAT), seul ε est cherché.
+    assert cfgs["rpt"]["hpo"] == cfgs["vat_entmin"]["hpo"]
+    assert {k: v for k, v in cfgs["rpt"]["hpo"].items() if k not in ("reprend", "etapes")} \
+        == {k: v for k, v in cfgs["vat"]["hpo"].items() if k not in ("reprend", "etapes")}
     assert cfgs["rpt"]["nested"] == cfgs["vat"]["nested"] == cfgs["vat_entmin"]["nested"]
     assert {k: v for k, v in cfgs["baseline"]["nested"].items() if k != "eps_grid"} \
         == {k: v for k, v in cfgs["vat"]["nested"].items() if k != "eps_grid"}
 
 
 def test_train_settings_nested():
-    cfg = load_config(CONFIGS / "vat.yaml")
+    cfg = load_config(CONFIGS / "vat_mlp.yaml")
     final, nested = train_settings(cfg, "train"), train_settings(cfg, "nested")
     assert nested["n_updates"] == cfg["nested"]["n_updates"]
     assert nested["eval_every"] == cfg["nested"]["eval_every"]
-    assert nested["snapshot_every"] is None and nested["image_every"] is None
+    assert nested["image_every"] is None
     assert nested["lr"] == final["lr"] and nested["model_config"] == final["model_config"]
     assert final["model_config"] == cfg["model"]              # section model passée entière
 
 
 def test_train_settings_hpo_remplace_les_pas():
-    cfg = load_config(CONFIGS / "vat.yaml")
+    cfg = load_config(CONFIGS / "vat_mlp.yaml")
     final, search = train_settings(cfg, "train"), train_settings(cfg, "hpo")
     assert final["n_updates"] == cfg["train"]["n_updates"]
     assert search["n_updates"] == cfg["hpo"]["n_updates"]
     assert search["eval_every"] == cfg["hpo"]["eval_every"]
     assert search["image_every"] == cfg["hpo"]["image_every"]
-    assert final["snapshot_every"] == cfg["train"]["snapshot_every"]
-    assert search["snapshot_every"] is None                   # recherche : pas d'instantanés (pas de test)
-    stage_keys = ("n_updates", "decay_start", "eval_every", "image_every", "snapshot_every")
+    stage_keys = ("n_updates", "decay_start", "eval_every", "image_every")
     assert {k: v for k, v in search.items() if k not in stage_keys} \
         == {k: v for k, v in final.items() if k not in stage_keys}
     with pytest.raises(ValueError):
@@ -89,7 +91,7 @@ def test_cle_inconnue_refusee(tmp_path):
 
 def test_cle_manquante_refusee(tmp_path):
     cfg = raw("vat")
-    del cfg["hpo"]["eps_grid"]
+    del cfg["hpo"]["etapes"]
     with pytest.raises(ValueError, match="clés manquantes"):
         load_config(write(tmp_path, cfg))
 
@@ -116,7 +118,7 @@ def test_regles_par_methode(tmp_path):
         load_config(write(tmp_path, with_eps))
     with_hpo = copy.deepcopy(base)
     with_hpo["hpo"] = raw("vat")["hpo"]
-    with pytest.raises(ValueError, match="sections"):         # baseline sans recherche de ε
+    with pytest.raises(ValueError, match="ne se cherche pas|reprend"):  # baseline sans ε à chercher
         load_config(write(tmp_path, with_hpo))
     with_grid = copy.deepcopy(base)
     with_grid["nested"]["eps_grid"] = [1.0]

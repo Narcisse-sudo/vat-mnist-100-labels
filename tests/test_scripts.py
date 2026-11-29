@@ -1,7 +1,5 @@
-"""Tests des scripts : reprise de la grille de ε (scripts/hpo.py) et choix de ε
-pour l'entraînement final (scripts/train.py).
-
-"""
+"""Tests des scripts : file des essais d'une étape (scripts/hpo.py), figures et
+validation croisée imbriquée (scripts/nested.py)."""
 
 import importlib.util
 import json
@@ -9,6 +7,7 @@ from pathlib import Path
 
 import optuna
 import pytest
+import torch
 
 from vat_mnist.utils import experiment_name, load_config
 
@@ -25,10 +24,10 @@ def load_script(name):
 
 
 hpo = load_script("hpo")
-train_script = load_script("train")
 State = optuna.trial.TrialState
 # Grille de ε de la config vat (la même que dans les configs rpt et vat_entmin).
-GRID = load_config(Path(__file__).resolve().parents[1] / "configs" / "vat.yaml")["hpo"]["eps_grid"]
+GRID = load_config(Path(__file__).resolve().parents[1] / "configs" / "vat_mlp.yaml")["hpo"]["etapes"][0]["eps"]
+STAGE = {"eps": GRID}
 
 
 def new_study(tmp_path, name="vat_seed0"):
@@ -45,75 +44,50 @@ def run_queued(study, value=1.0):
 
 
 # --------------------------------------------------------------------------- #
-# queue_missing_eps (scripts/hpo.py)
+# queue_missing (scripts/hpo.py)
 # --------------------------------------------------------------------------- #
 def test_queue_nouvelle_etude(tmp_path):
     study = new_study(tmp_path)
-    assert hpo.queue_missing_eps(study, GRID) == len(GRID)
+    assert hpo.queue_missing(study, STAGE) == len(GRID)
     queued = [t.system_attrs["fixed_params"]["eps"] for t in study.trials]
-    assert sorted(queued) == sorted(GRID)            
+    assert sorted(queued) == sorted(GRID)
 
 
 def test_queue_reprise_apres_coupure(tmp_path):
     study = new_study(tmp_path)
-   
     study.enqueue_trial({"eps": 0.5})
     t = study.ask()
     t.suggest_categorical("eps", GRID)
     study.tell(t, 0.8)
     study.enqueue_trial({"eps": 1.0})
     t = study.ask()
-    t.suggest_categorical("eps", GRID)              
-    study.enqueue_trial({"eps": 2.0})                         
+    t.suggest_categorical("eps", GRID)
+    study.enqueue_trial({"eps": 2.0})
 
-    n_todo = hpo.queue_missing_eps(study, GRID)
-    assert n_todo == len(GRID) - 1                    
+    n_todo = hpo.queue_missing(study, STAGE)
+    assert n_todo == len(GRID) - 1
     states = {t.number: t.state for t in study.trials}
-    assert states[1] == State.FAIL                            
+    assert states[1] == State.FAIL
     waiting = [t.system_attrs["fixed_params"]["eps"] for t in study.trials if t.state == State.WAITING]
-    assert sorted(waiting) == sorted(e for e in GRID if e != 0.5)  
+    assert sorted(waiting) == sorted(e for e in GRID if e != 0.5)
 
     # Une seconde reprise avant d'avoir rien lancé n'ajoute rien.
-    assert hpo.queue_missing_eps(study, GRID) == n_todo
+    assert hpo.queue_missing(study, STAGE) == n_todo
     assert len(study.trials) == 3 + (n_todo - 1)
 
 
 def test_queue_grille_finie(tmp_path):
     study = new_study(tmp_path)
-    hpo.queue_missing_eps(study, GRID)
+    hpo.queue_missing(study, STAGE)
     run_queued(study)
     n_trials = len(study.trials)
-    assert hpo.queue_missing_eps(study, GRID) == 0                  
-    assert len(study.trials) == n_trials                    
-
-
-# --------------------------------------------------------------------------- #
-# choose_eps (scripts/train.py)
-# --------------------------------------------------------------------------- #
-def test_choose_eps(tmp_path):
-    storage = f"sqlite:///{tmp_path / 'optuna.db'}"
-    assert train_script.choose_eps("baseline", 2.0, storage, 0) is None  
-    assert train_script.choose_eps("vat", 2.0, storage, 0) == 2.0         
-    with pytest.raises(ValueError, match="lancez d'abord scripts/hpo.py"):
-        train_script.choose_eps("vat", None, storage, 0)               
-    study = new_study(tmp_path)
-    for eps, value in [(1.0, 0.9), (3.0, 0.4), (5.0, 0.6)]:
-        study.enqueue_trial({"eps": eps})
-        t = study.ask()
-        t.suggest_categorical("eps", GRID)
-        study.tell(t, value)
-    assert train_script.choose_eps("vat", None, storage, 0) == 3.0        
-    with pytest.raises(ValueError):
-        train_script.choose_eps("vat", None, storage, 1)
-    # Une expérience CNN ne relit jamais l'étude du MLP.
-    assert train_script.choose_eps("vat", None, storage, 0, "vat") == 3.0
-    with pytest.raises(ValueError, match="vat_cnn_seed0"):
-        train_script.choose_eps("vat", None, storage, 0, "vat_cnn")
+    assert hpo.queue_missing(study, STAGE) == 0
+    assert len(study.trials) == n_trials
 
 
 def test_nom_experience():
-    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / "vat.yaml")
-    assert experiment_name(cfg) == "vat"
+    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / "vat_mlp.yaml")
+    assert experiment_name(cfg) == "vat_mlp"
     cfg["model"]["name"] = "cnn"
     assert experiment_name(cfg) == "vat_cnn"
 
@@ -123,14 +97,14 @@ def test_nom_experience():
 # --------------------------------------------------------------------------- #
 def test_courbes_de_validation(tmp_path):
     study = new_study(tmp_path)
-    assert hpo.save_validation_curves(study, tmp_path / "vide.png") is None
+    assert hpo.save_validation_curves(study, STAGE, tmp_path / "vide.png") is None
     for eps in (1.0, 2.0):
         study.enqueue_trial({"eps": eps})
         t = study.ask()
         t.suggest_categorical("eps", GRID)
         t.set_user_attr("curves", [[{"step": 10, "err": 0.1, "ce": 0.3}, {"step": 20, "err": 0.05, "ce": 0.2}]])
         study.tell(t, 0.2)
-    path = hpo.save_validation_curves(study, tmp_path / "fig" / "courbes.png")
+    path = hpo.save_validation_curves(study, STAGE, tmp_path / "fig" / "courbes.png")
     assert path.exists()
 
 
@@ -147,8 +121,10 @@ def test_nested_choose_eps():
 
 @pytest.mark.parametrize("method", ["baseline", "vat"])
 def test_nested_deroulement_et_reprise(method, tmp_path, monkeypatch):
-    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / f"{method}.yaml")
+    name = {"baseline": "sup_mlp", "vat": "vat_mlp"}[method]
+    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / f"{name}.yaml")
     grid = cfg["nested"]["eps_grid"] or []
+    cfg["paths"]["checkpoints"] = str(tmp_path / "ckpt")
     calls = []
 
     def ce_of(eps):
@@ -160,7 +136,11 @@ def test_nested_deroulement_et_reprise(method, tmp_path, monkeypatch):
         assert not val & set(data["idx_l"].tolist()) and not val & set(data["idx_ul"].tolist())
         assert kwargs["batch_size_l"] <= len(data["y_l"])
         calls.append((len(data["y_l"]), eps))
-        return eps, [{"step": kwargs["n_updates"], "ce": ce_of(eps), "err": 0.05}]
+        history = [{"step": kwargs["n_updates"], "ce": ce_of(eps), "err": 0.05}]
+        kwargs["checkpoint_path"].parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"model": {}, "config": {"n_updates": kwargs["n_updates"]},
+                    "step": kwargs["n_updates"], "history": history}, kwargs["checkpoint_path"])
+        return eps, history
 
     def fake_evaluate(model, x, y):
         # Le réseau (ici son ε) est mesuré sur l'autre bloc, absent de son apprentissage.
@@ -179,6 +159,8 @@ def test_nested_deroulement_et_reprise(method, tmp_path, monkeypatch):
     runs = json.loads(path.read_text(encoding="utf-8"))["runs"]
     assert len(runs) == 20 * len(grid) + 5
     assert sum("reseau_de" in r for r in runs.values()) == n_inner
+    networks = [r["reseau"] for r in runs.values() if "reseau" in r]  # un fichier par apprentissage
+    assert len(set(networks)) == n_inner + 5 and all(Path(n).exists() for n in networks)
     assert [o["eps"] for o in summary["outer"]] == [2.0 if grid else None] * 5
     assert summary["err_mean"] == pytest.approx(0.05)
 

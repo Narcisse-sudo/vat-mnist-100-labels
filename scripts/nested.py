@@ -19,14 +19,16 @@ au lieu de 20.
 
 La moyenne sur les 5 blocs externes (100 images) estime l'erreur de la méthode
 « choisir ε par validation croisée, puis apprendre ». La baseline n'a pas de ε :
-seule l'étape 2 est faite. Le test officiel n'est pas utilisé.
+seule l'étape 2 est faite. Les autres réglages sont ceux du fichier de config, pas
+ceux retenus par ``scripts/hpo.py``. Le test officiel n'est pas utilisé.
 
 Chaque apprentissage terminé est écrit dans un fichier JSON : relancer la
-commande reprend là où elle s'était arrêtée.
+commande reprend là où elle s'était arrêtée. Son réseau est gardé dans
+``<paths.checkpoints>/imbriquee/reseaux/``.
 
 Exemples :
-    uv run python scripts/nested.py --config configs/vat.yaml
-    uv run python scripts/nested.py --config configs/baseline.yaml --n-updates 200
+    uv run python scripts/nested.py --config configs/vat_cnn.yaml
+    uv run python scripts/nested.py --config configs/sup_cnn.yaml --essai 200   # essai court, écrit à part
 """
 
 import argparse
@@ -39,10 +41,12 @@ from pathlib import Path
 import torch
 
 from vat_mnist import data as D
+from vat_mnist.data import md5_json
 from vat_mnist.evaluate import evaluate
 from vat_mnist.models import flat_input
-from vat_mnist.train import train_run
-from vat_mnist.utils import experiment_name, load_config, setup_logging, train_settings
+from vat_mnist.train import save_network, train_run
+from vat_mnist.utils import (experiment_name, load_config, run_signature, setup_logging,
+                             train_settings, trial_settings)
 
 logger = logging.getLogger("nested")
 
@@ -64,7 +68,7 @@ def choose_eps(inner_ce):
 
 
 class NestedCV:
-    """Validation croisée imbriquée .
+    """Validation croisée imbriquée d'une expérience.
 
     Parameters
     ----------
@@ -87,8 +91,10 @@ class NestedCV:
         self.device = device
         self.log_root = None if log_root is None else Path(log_root)
         self.path = Path(results_path)
-        self.signature = {"method": self.method, "seed": self.seed, "eps_grid": self.eps_grid,
-                          "n_updates": self.settings["n_updates"]}
+        self.status_dir = Path(cfg["paths"]["results"]) / "statut"  # statut en direct (vat_mnist.statut)
+        self.checkpoints = Path(cfg["paths"]["checkpoints"]) / "imbriquee"
+        self.signature = {**run_signature(self.method, self.settings, seed=self.seed),
+                          "eps_grid": self.eps_grid}
         self.runs = {}
         if self.path.exists():
             saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -119,23 +125,29 @@ class NestedCV:
         logger.info("%s : %d labels appris, %d en validation, %d non labellisées",
                     key, len(data["x_l"]), len(data["x_val"]), len(data["x_ul"]))
         settings = dict(self.settings, batch_size_l=min(self.settings["batch_size_l"], len(data["x_l"])))
+        code = md5_json(self.signature)[:10]
+        checkpoint = self.checkpoints / f"{self.experiment}_{code}_{key.replace('/', '_')}.pt"
         model, history = train_run(
-            data, self.method, seed=self.seed, eps=eps,
+            data, self.method, seed=self.seed, eps=eps, checkpoint_path=checkpoint,
             log_dir=None if self.log_root is None else self.log_root / self.experiment / key,
-            device=self.device, **settings,
+            device=self.device, status_dir=self.status_dir, run_name=f"{self.experiment}_imbriquee_{key}",
+            stage="imbriquée", **settings,
         )
-        self.runs[key] = {"eps": eps, "ce": history[-1]["ce"], "err": history[-1]["err"]}
+        network = save_network(checkpoint, self.checkpoints / "reseaux" / checkpoint.name)
+        self.runs[key] = {"eps": eps, "ce": history[-1]["ce"], "err": history[-1]["err"],
+                          "reseau": network.as_posix()}
 
         if twin is not None and twin[0] not in self.runs:
             twin_key, twin_fold = twin
             twin_data = D.load_data(seed=self.seed, fold=twin_fold, exclude=[fold], flatten=flatten)
-            if not (torch.equal(twin_data["idx_l"], data["idx_l"]) and torch.equal(twin_data["idx_ul"], data["idx_ul"])):
+            if not all(torch.equal(twin_data[name], data[name]) for name in ("idx_l", "idx_ul")):
                 raise RuntimeError(f"{key} et {twin_key} n'apprennent pas sur les mêmes images")
             metrics = evaluate(model, twin_data["x_val"].to(self.device), twin_data["y_val"].to(self.device))
             self.runs[twin_key] = {"eps": eps, "ce": metrics["ce"], "err": metrics["err"], "reseau_de": key}
             logger.info("%s : même réseau que %s, mesuré sur le bloc %d (val err = %.2f)",
                         twin_key, key, twin_fold, metrics["err"])
         self._save()
+        checkpoint.unlink(missing_ok=True)  # résultat et réseau enregistrés : la reprise ne sert plus
         return self.runs[key]
 
     def run(self):
@@ -174,7 +186,10 @@ def main():
     parser = argparse.ArgumentParser(description="Validation croisée imbriquée")
     parser.add_argument("--config", type=Path, required=True, help="config de l'expérience (configs/*.yaml)")
     parser.add_argument("--seed", type=int, default=None, help="remplace nested.seed")
-    parser.add_argument("--n-updates", type=int, default=None, help="remplace nested.n_updates")
+    length = parser.add_mutually_exclusive_group()
+    length.add_argument("--n-updates", type=int, default=None, help="remplace nested.n_updates")
+    length.add_argument("--essai", type=int, default=None, metavar="PAS",
+                        help="essai court de PAS pas, écrit à part dans results/essai_PAS/")
     parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING"],
                         help="niveau de détail des messages (défaut : INFO)")
     parser.add_argument("--log-file", type=Path, default=None,
@@ -183,6 +198,8 @@ def main():
     setup_logging(args.log_level, args.log_file)
 
     cfg = load_config(args.config)
+    if args.essai is not None:
+        cfg = trial_settings(cfg, args.essai)
     if args.seed is not None:
         cfg["nested"]["seed"] = args.seed
     if args.n_updates is not None:

@@ -1,6 +1,7 @@
 """Pertes : virtual adversarial loss (LDS), perturbation aléatoire (RPT), entropie conditionnelle."""
 
 from contextlib import contextmanager
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -48,7 +49,7 @@ def kl_logits(p_logit, q_logit):
     Returns
     -------
     torch.Tensor
-        Scalaire : moyenne sur le lot 
+        Scalaire : moyenne sur le lot.
     """
     log_p = F.log_softmax(p_logit, dim=1)
     log_q = F.log_softmax(q_logit, dim=1)
@@ -82,7 +83,7 @@ def frozen_bn_stats(model):
         yield
     finally:
         for m, momentum in zip(bns, saved):
-            m.momentum = momentum   
+            m.momentum = momentum
 
 
 def _forward(model, x, seed):
@@ -134,8 +135,8 @@ def vat_loss(model, x, eps, xi=1e-2, n_power=1):
         Norme L2 de la perturbation adverse (à choisir par validation croisée).
     xi : float, optional
         Pas des différences finies pour trouver la direction (défaut : 1e-2).
-        Une valeur trop petite (par ex. 1e-6) dépasse la précision du float32
-        et rend la direction aléatoire.
+        Une valeur trop petite (par ex. 1e-6) atteint la limite de précision du
+        float32 et dégrade la direction obtenue.
     n_power : int, optional
         Nombre d'itérations de puissance (défaut : 1). Avec 0, la direction
         reste aléatoire : on obtient la perte RPT.
@@ -143,9 +144,9 @@ def vat_loss(model, x, eps, xi=1e-2, n_power=1):
     Returns
     -------
     torch.Tensor
-        Scalaire : LDS moyenne sur le lot
+        Scalaire : LDS moyenne sur le lot.
     """
-  
+
     seed = int(torch.randint(2**31 - 1, (1,)))
     with torch.no_grad():
         p_logit = _forward(model, x, seed)
@@ -159,7 +160,7 @@ def vat_loss(model, x, eps, xi=1e-2, n_power=1):
             kl = kl_logits(p_logit, q_logit)
             grad = torch.autograd.grad(kl, d)[0]
             d = _l2_normalize(grad)
-            
+
         r_vadv = eps * d.detach()
 
         q_logit = _forward(model, x + r_vadv, seed)
@@ -174,6 +175,10 @@ def entropy_loss(logit):
     logit : torch.Tensor
         Logits du modèle, de forme (B, C).
 
+    Returns
+    -------
+    torch.Tensor
+        Scalaire : entropie moyenne sur le lot.
     """
     log_p = F.log_softmax(logit, dim=1)
     return -(log_p.exp() * log_p).sum(dim=1).mean()
