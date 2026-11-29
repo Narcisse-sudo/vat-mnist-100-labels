@@ -16,6 +16,9 @@ import yaml
 from vat_mnist import evaluate as E
 from vat_mnist.models import REGISTRY, build_model, flat_input
 
+# La phase de test est vérifiée sur un faux jeu de test (voir conftest.py).
+pytestmark = pytest.mark.usefixtures("faux_jeu_de_test")
+
 ROOT = Path(__file__).resolve().parents[1]
 
 

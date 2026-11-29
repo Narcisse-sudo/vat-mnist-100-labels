@@ -14,6 +14,9 @@ from vat_mnist.evaluate import evaluate
 from vat_mnist.models import MLP
 from vat_mnist.utils import setup_logging
 
+# La phase de test est vérifiée sur un faux jeu de test (voir conftest.py).
+pytestmark = pytest.mark.usefixtures("faux_jeu_de_test")
+
 FAST = dict(n_updates=10, eval_every=10, log_every=5, batch_size_ul=32)
 
 
@@ -58,7 +61,7 @@ def test_test_model_identique_au_modele_en_memoire(tmp_path):
     result = E.test_model(ckpt)
     assert result["method"] == "vat" and result["eps"] == 2.0 and result["seed"] == 0
     d = D.load_data(seed=0, include_test=True)
-    assert len(d["x_test"]) == 10_000
+    assert len(d["x_test"]) == 200
     in_memory = evaluate(model, d["x_test"], d["y_test"])
     assert result["test_err"] == in_memory["err"]
     assert result["test_ce"] == pytest.approx(in_memory["ce"], rel=1e-6)
@@ -88,7 +91,7 @@ def test_test_model_reseau_final_et_fichiers(tmp_path):
     assert "test_curve" not in result                           # le test ne voit que le réseau final
     assert [p["step"] for p in result["train_curve"]] == [5, 10, 15]
     assert result["test_acc"] == pytest.approx(1 - result["test_err"])
-    assert sum(map(sum, result["metrics"]["confusion_matrix"])) == 10_000
+    assert sum(map(sum, result["metrics"]["confusion_matrix"])) == 200
     for key in ("probs", "matrice_confusion", "precision_rappel", "courbes", "erreurs_test", "perturbations"):
         assert Path(result["files"][key]).exists()
 
