@@ -50,7 +50,7 @@ hpo:
 
 nested:                   # validation croisée imbriquée (scripts/nested.py)
   seed: 0
-  eps_grid: [0.1, 0.3, 0.5, 1.0, 2.0, 5.0]
+  eps_grid: [1.0, 2.0, 5.0, 8.0]
   n_updates: 20000        # pas d'entraînement par apprentissage
   decay_start: null
   eval_every: 1000
