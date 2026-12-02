@@ -19,7 +19,7 @@ data:
 model:
   name: mlp               # réseau : mlp
   layer_sizes: [784, 1200, 600, 300, 150, 10]
-  noise_std: 0.0          # bruit gaussien des couches cachées (0 : aucun)
+  noise_std: 0.5         # bruit gaussien des couches cachées (0 : aucun)
   dropout: 0.0            # dropout des couches cachées (0 : aucun)
 
 train:                    # entraînement final sur les 100 labels (scripts/train.py)
