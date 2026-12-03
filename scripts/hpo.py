@@ -229,6 +229,12 @@ def main():
         direction="minimize",
         load_if_exists=True,
     )
+    rampup = cfg["method"]["alpha_rampup"]
+    if study.trials and study.user_attrs.get("alpha_rampup", 0) != rampup:
+        raise SystemExit(f"L'étude {study.study_name} de {paths['storage']} a été faite avec "
+                         f"alpha_rampup = {study.user_attrs.get('alpha_rampup', 0)}, pas {rampup} : "
+                         "supprimez-la ou changez paths.storage.")
+    study.set_user_attr("alpha_rampup", rampup)
 
     #  Grille de ε : chaque valeur manquante est mise en file d'attente, puis
     #  testée une seule fois .

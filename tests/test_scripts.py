@@ -109,6 +109,11 @@ def test_choose_eps(tmp_path):
     assert train_script.choose_eps("vat", None, storage, 0, "vat") == 3.0
     with pytest.raises(ValueError, match="vat_cnn_seed0"):
         train_script.choose_eps("vat", None, storage, 0, "vat_cnn")
+    # Une étude faite sans montée du poids de la LDS ne sert pas à un entraînement avec montée.
+    with pytest.raises(ValueError, match="alpha_rampup"):
+        train_script.choose_eps("vat", None, storage, 0, "vat", alpha_rampup=1500)
+    study.set_user_attr("alpha_rampup", 1500)
+    assert train_script.choose_eps("vat", None, storage, 0, "vat", alpha_rampup=1500) == 3.0
 
 
 def test_nom_experience():

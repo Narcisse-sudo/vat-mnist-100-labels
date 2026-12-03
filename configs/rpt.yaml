@@ -1,8 +1,9 @@
 
 method:
   name: rpt
-  alpha: 1.0           
-  xi: 0.01              
+  alpha: 1.0
+  alpha_rampup: 1500      # pas de montée progressive du poids de la LDS (0 : aucune)
+  xi: 0.01
                           
 
 data:                     

@@ -30,10 +30,11 @@ from vat_mnist.utils import experiment_name, load_config, setup_logging, train_s
 logger = logging.getLogger("train")
 
 
-def choose_eps(method, eps, storage, hpo_seed, experiment=None):
+def choose_eps(method, eps, storage, hpo_seed, experiment=None, alpha_rampup=0):
     """ε de l'entraînement final : None pour la baseline, sinon ``eps`` s'il est fixé,
     sinon le meilleur ε de l'étude ``<experiment>_seed<hpo_seed>`` (``experiment`` :
-    nom de l'expérience, ``method`` par défaut)."""
+    nom de l'expérience, ``method`` par défaut), qui doit avoir été faite avec la
+    même montée ``alpha_rampup``."""
     if method == "baseline":
         return None
     if eps is not None:
@@ -49,6 +50,11 @@ def choose_eps(method, eps, storage, hpo_seed, experiment=None):
             f"scripts/hpo.py --config configs/{method}.yaml --seed {hpo_seed}, "
             f"ou fixez train.eps dans la config (ou --eps)"
         ) from None
+    if study.user_attrs.get("alpha_rampup", 0) != alpha_rampup:
+        raise ValueError(
+            f"étude {study_name!r} faite avec alpha_rampup = {study.user_attrs.get('alpha_rampup', 0)}, "
+            f"pas {alpha_rampup} : relancez scripts/hpo.py --config configs/{method}.yaml"
+        )
     best = study.best_params["eps"]
     logger.info("eps = %s (meilleur eps de l'étude %s, val ce = %.4f)",
                 best, study_name, study.best_value)
@@ -98,7 +104,8 @@ def main():
     for seed in train["seeds"]:
       
         hpo_seed = seed if train["eps_per_seed"] else cfg.get("hpo", {}).get("seed", 0)
-        eps = choose_eps(method, train["eps"], paths["storage"], hpo_seed, experiment)
+        eps = choose_eps(method, train["eps"], paths["storage"], hpo_seed, experiment,
+                         settings["alpha_rampup"])
         name = f"{experiment}_seed{seed}" if eps is None else f"{experiment}_eps{eps}_seed{seed}"
         checkpoint = ckpt_root / f"{name}.pt"
         logger.info("===== %s =====", name)

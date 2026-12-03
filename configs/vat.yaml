@@ -9,6 +9,7 @@
 method:
   name: vat
   alpha: 1.0              # poids de la LDS dans la perte totale
+  alpha_rampup: 1500      # pas de montée progressive du poids de la LDS (0 : aucune)
   xi: 0.01                # pas des différences finies de l'itération de puissance
                          
 data:                     

@@ -1,6 +1,7 @@
 """Boucle d'entraînement commune (baseline supervisée et semi-supervisée)."""
 
 import logging
+import math
 import os
 import time
 from pathlib import Path
@@ -169,12 +170,30 @@ def save_checkpoint(path, state):
     os.replace(tmp, path)
 
 
+def rampup_factor(step, rampup):
+    """Facteur de montée progressive du poids de la LDS, entre 0 et 1.
+
+    Courbe exp(-5 (1 - t)^2), avec t = step / rampup : le poids part d'environ
+    0,007, atteint 1 au pas ``rampup``, puis y reste. Avec ``rampup <= 0``, le
+    facteur vaut toujours 1.
+
+    Sans montée, le réseau, dont les sorties sont presque uniformes au départ,
+    peut rester plat sur les images non labellisées (LDS nulle) et apprendre les
+    labels par cœur : toutes les prédictions tombent dans une seule classe.
+    """
+    if rampup <= 0:
+        return 1.0
+    t = min(step, rampup) / rampup
+    return math.exp(-5.0 * (1.0 - t) ** 2)
+
+
 def train_run(
     data,
     method,
     seed,
     eps=None,
     alpha=1.0,
+    alpha_rampup=0,
     xi=1e-2,
     entmin_weight=1.0,
     lr=0.002,
@@ -203,6 +222,8 @@ def train_run(
 
     ``lr_schedule``, ``lr_decay``, ``decay_every`` : calendrier du learning rate
     (voir ``make_optimizer``).
+    ``alpha_rampup`` : nombre de pas de la montée progressive du poids de la LDS
+    (0 : poids ``alpha`` dès le départ, voir ``rampup_factor``).
     """
 
     torch.manual_seed(seed)
@@ -234,7 +255,7 @@ def train_run(
 
   
     config = {
-        "method": method, "seed": seed, "eps": eps, "alpha": alpha, "xi": xi,
+        "method": method, "seed": seed, "eps": eps, "alpha": alpha, "alpha_rampup": alpha_rampup, "xi": xi,
         "entmin_weight": entmin_weight, "lr": lr, "n_updates": n_updates,
         "decay_start": decay_start, "lr_schedule": lr_schedule, "lr_decay": lr_decay,
         "decay_every": decay_every, "batch_size_l": batch_size_l,
@@ -295,7 +316,8 @@ def train_run(
         xb_l, yb_l = next(l_batches)
         (xb_ul,) = next(ul_batches)  
 
-        loss, logs = compute_loss(model, xb_l, yb_l, xb_ul, method, eps=eps, alpha=alpha, xi=xi,
+        alpha_t = alpha * rampup_factor(step, alpha_rampup)
+        loss, logs = compute_loss(model, xb_l, yb_l, xb_ul, method, eps=eps, alpha=alpha_t, xi=xi,
                                   entmin_weight=entmin_weight)
         optimizer.zero_grad()
         loss.backward()
@@ -312,6 +334,8 @@ def train_run(
                 for k, avg in last_avgs.items():
                     writer.add_scalar(f"perte/{k}", avg, step)
                 writer.add_scalar("optim/lr", current_lr, step)
+                if method != "baseline":
+                    writer.add_scalar("optim/alpha", alpha_t, step)
             logger.debug("pas %d | %s | lr %.5f", step,
                          " | ".join(f"{k} {v:.4f}" for k, v in last_avgs.items()), current_lr)
             sums = {}

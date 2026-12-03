@@ -45,6 +45,7 @@ def test_configs_coherentes_entre_methodes():
         assert cfgs[m]["model"] == cfgs["baseline"]["model"]
         assert cfgs[m]["train"] == cfgs["baseline"]["train"]
         assert cfgs[m]["paths"] == cfgs["baseline"]["paths"]
+    assert cfgs["rpt"]["method"]["alpha_rampup"] == cfgs["vat"]["method"]["alpha_rampup"]         == cfgs["vat_entmin"]["method"]["alpha_rampup"]
     assert cfgs["rpt"]["hpo"] == cfgs["vat"]["hpo"] == cfgs["vat_entmin"]["hpo"]
     assert cfgs["rpt"]["nested"] == cfgs["vat"]["nested"] == cfgs["vat_entmin"]["nested"]
     assert {k: v for k, v in cfgs["baseline"]["nested"].items() if k != "eps_grid"} \

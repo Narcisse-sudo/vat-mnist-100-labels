@@ -88,7 +88,8 @@ class NestedCV:
         self.log_root = None if log_root is None else Path(log_root)
         self.path = Path(results_path)
         self.signature = {"method": self.method, "seed": self.seed, "eps_grid": self.eps_grid,
-                          "n_updates": self.settings["n_updates"]}
+                          "n_updates": self.settings["n_updates"],
+                          "alpha_rampup": self.settings["alpha_rampup"]}
         self.runs = {}
         if self.path.exists():
             saved = json.loads(self.path.read_text(encoding="utf-8"))
