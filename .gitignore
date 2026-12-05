@@ -20,6 +20,8 @@ results/checkpoints/*
 !results/checkpoints/.gitkeep
 results/logs/*
 !results/logs/.gitkeep
+results/*.db
+results/essai_*/
 *.pt
 *.pth
 

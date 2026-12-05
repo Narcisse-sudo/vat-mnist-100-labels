@@ -1,0 +1,77 @@
+# Configuration de l'expérience : vat_mlp
+#
+# Tous les réglages modifiables à la main sont ici. Les scripts les lisent :
+#   uv run python scripts/hpo.py --config configs/vat_mlp.yaml     (recherche par étapes)
+#   uv run python scripts/train.py --config configs/vat_mlp.yaml   (entraînement final)
+#   uv run python scripts/test.py --config configs/vat_mlp.yaml    (test, une seule fois, à la fin)
+# Un argument de la ligne de commande (--seeds, --n-updates, --eps...)
+# remplace ponctuellement une valeur, sans modifier ce fichier.
+
+method:
+  name: vat
+  alpha: 1.0              # poids de la LDS dans la perte totale
+  xi: 0.01                # pas des différences finies de l'itération de puissance
+  n_power: 1              # itérations de puissance (K)
+
+data:
+  n_train: 40000          # images d'apprentissage (les 40 000 premières)
+  n_labeled: 100          # 100 labels tout compris (10 par chiffre)
+  n_folds: 5              # blocs de validation croisée (2 images par chiffre et par bloc)
+
+model:
+  name: mlp               # réseau : mlp
+  layer_sizes: [784, 1200, 600, 300, 150, 10]
+  noise_std: 0.5          # bruit gaussien des couches cachées (0 : aucun)
+  dropout: 0.0            # dropout des couches cachées (0 : aucun)
+
+train:                    # entraînement final sur les 100 labels (scripts/train.py)
+  seeds: [0, 1, 2, 3, 4]  # graines des 100 labels (configs/splits.json)
+  eps: null               # ε de l'entraînement final ; null : ε retenu par la recherche (hpo)
+  eps_per_seed: false     # true : réglages lus dans la recherche de chaque graine (hpo lancé avec --seed s)
+  lr: 0.002               # learning rate initial
+  optimizer: adam         # 'adam', 'adamw' ou 'radam'
+  lr_schedule: linear     # baisse du lr : 'linear', 'step' (x lr_decay tous les decay_every pas), 'random', 'cosine' ou 'sqrt'
+  lr_decay: 0.9           # facteur du calendrier 'step'
+  decay_every: 5000       # période (en pas) du calendrier 'step'
+  n_updates: 100000       # nombre de pas d'entraînement
+  decay_start: null       # début de la décroissance linéaire du lr ; null : moitié de n_updates
+  warmup_epochs: 0        # montée progressive du lr, en époques (0 : aucune)
+  batch_size_l: 64        # mini-lot labellisé
+  batch_size_ul: 256      # mini-lot non labellisé (pour la LDS)
+  log_every: 100          # pertes d'entraînement écrites tous les ... pas
+  eval_every: 1000        # ligne de progression (et validation) tous les ... pas
+  checkpoint_every: 5000  # point de reprise tous les ... pas
+  image_every: 5000       # images dans TensorBoard (prédictions, perturbations) tous les ... pas
+  n_images: 16            # nombre d'images des grilles de prédictions
+
+hpo:                      # recherche par étapes (scripts/hpo.py) : on ne croise pas tout
+  seed: 0
+  reprend: null           # réglages repris avant la première étape
+  etapes:                 # chaque étape garde la meilleure combinaison sur la validation
+    - eps: [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0]
+    - xi: [1.0e-6, 1.0e-4, 1.0e-2, 1.0e-1]
+    - noise_std: [0.0, 0.5]
+    - alpha: [0.5, 1.0, 2.0]
+    - n_power: [1, 2]
+    - lr: [0.001, 0.002, 0.003]
+    - lr_schedule: [linear, step, random]
+    - optimizer: [adam, adamw, radam]  # chaque optimiseur avec les trois taux
+      lr: [0.001, 0.002, 0.003]
+  n_updates: 100000       # nombre de pas d'entraînement
+  decay_start: null       # null : moitié de n_updates
+  eval_every: 1000        # évaluation sur le bloc de validation tous les ... pas
+  image_every: 5000       # images dans TensorBoard tous les ... pas
+
+nested:                   # validation croisée imbriquée (scripts/nested.py)
+  seed: 0
+  eps_grid: [1.0, 2.0, 5.0, 8.0]  # ε essayés par bloc externe
+  n_updates: 100000       # nombre de pas d'entraînement
+  decay_start: null
+  eval_every: 1000
+
+paths:
+  storage: sqlite:///results/optuna.db  # base Optuna
+  checkpoints: results/checkpoints
+  logs: results/logs
+  results: results/test
+  figures: results/figures

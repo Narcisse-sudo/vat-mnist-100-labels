@@ -38,6 +38,20 @@ def test_aucune_fuite(fold):
     assert "y_ul" not in d and "x_test" not in d
 
 
+def test_blocs_exclus():
+    folds = D.load_folds(0)
+    d = D.load_data(seed=0, fold=1, exclude=[3])
+    labeled, val, unlabeled = (set(d[k].tolist()) for k in ("idx_l", "idx_val", "idx_ul"))
+    excluded = set(folds[3].tolist())
+    assert not excluded & (labeled | val | unlabeled)         # bloc externe invisible
+    assert (len(labeled), len(val), len(unlabeled)) == (60, 20, D.N_TRAIN - 40)
+    d = D.load_data(seed=0, fold=None, exclude=[3])
+    assert len(d["x_l"]) == 80 and "x_val" not in d
+    for bad in ([5], [1]):
+        with pytest.raises(ValueError):
+            D.load_data(seed=0, fold=1, exclude=bad)
+
+
 def test_entrainement_final():
     d = D.load_data(seed=0)
     assert d["x_l"].shape == (100, 784)

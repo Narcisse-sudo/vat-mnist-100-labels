@@ -13,6 +13,7 @@ empreintes MD5 (configs/data_checksums.json) à chaque chargement.
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 
 import torch
@@ -22,6 +23,8 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "data"
 SPLITS_FILE = REPO / "configs" / "splits.json"
 CHECKSUMS_FILE = REPO / "configs" / "data_checksums.json"
+
+logger = logging.getLogger(__name__)
 
 N_TRAIN = 40_000
 N_LABELED = 100
@@ -112,12 +115,15 @@ def load_data(
     include_test=False,
     root=ROOT,
     download=True,
+    exclude=(),
 ):
     """Données d'un entraînement.
 
     fold=None : les 100 labels servent à apprendre (entraînement final).
     fold=k    : 80 labels pour apprendre, les 20 du bloc k pour valider ; les images
                 du bloc k sont aussi retirées du lot non labellisé.
+    exclude   : blocs mis complètement de côté (ni labels, ni lot non labellisé, ni
+                validation), pour la validation croisée imbriquée.
 
     Les labels du lot non labellisé ne sont jamais renvoyés. Le test n'est renvoyé
     que si include_test=True. Pixels dans [0, 1] ; avec standardize=True, moyenne et
@@ -125,13 +131,17 @@ def load_data(
     """
     if fold is not None and fold not in range(N_FOLDS):
         raise ValueError(f"fold={fold} : attendu None ou 0 à {N_FOLDS - 1}")
+    exclude = sorted(set(exclude))
+    if any(k not in range(N_FOLDS) for k in exclude) or fold in exclude:
+        raise ValueError(f"exclude={exclude} : blocs de 0 à {N_FOLDS - 1}, différents de fold={fold}")
     x_train, y_train, x_test, y_test = verify_data(root, download)
     folds = load_folds(seed)
 
-    idx_l = torch.cat([f for k, f in enumerate(folds) if k != fold])
+    held_out = exclude + ([fold] if fold is not None else [])
+    idx_l = torch.cat([f for k, f in enumerate(folds) if k not in held_out])
     unlabeled = torch.ones(N_TRAIN, dtype=torch.bool)
-    if fold is not None:
-        unlabeled[folds[fold]] = False
+    for k in held_out:
+        unlabeled[folds[k]] = False
     idx_ul = unlabeled.nonzero().squeeze(1)
 
     x = x_train.float() / 255
@@ -156,6 +166,11 @@ def load_data(
         data.update(x_test=prepare(x_test.float() / 255), y_test=y_test)
     if standardize:
         data.update(mean=mean, std=std)
+    logger.debug(
+        "Données graine %d, bloc %s, blocs exclus %s : %d labels, %d non labellisées, %d de validation, %s",
+        seed, fold, exclude, len(data["x_l"]), len(data["x_ul"]), len(data.get("x_val", [])),
+        f"{len(data['x_test'])} de test" if include_test else "test non chargé",
+    )
     return data
 
 

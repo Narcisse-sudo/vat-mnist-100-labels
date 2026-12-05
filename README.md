@@ -32,6 +32,70 @@ load_data(seed=0, include_test=True)       # évaluation finale seulement
 load_data(seed=0, fold=2, flatten=False)   # images (1, 28, 28) pour un CNN
 ```
 
+## Expériences
+
+Une expérience = un nom = un fichier de config : `configs/<méthode>_<réseau>.yaml`, avec
+`sup`, `rpt`, `vat` ou `vatent` et `mlp` ou `cnn`. Les études, les résultats et les points
+de reprise portent ce nom.
+
+```bash
+uv run python scripts/hpo.py --config configs/vat_cnn.yaml     # recherche par étapes, sur la validation
+uv run python scripts/train.py --config configs/vat_cnn.yaml   # entraînement final, réglages retenus
+uv run python scripts/test.py --config configs/vat_cnn.yaml    # test, une seule fois, à la fin
+```
+
+Compléments :
+
+```bash
+uv run python scripts/nested.py --config configs/vat_cnn.yaml  # validation croisée imbriquée (réglages de la config)
+uv run python scripts/compare.py                               # tableaux et figures, après le test
+uv run python scripts/statut.py --maj                          # état des entraînements, recopié dans la feuille de route
+```
+
+### Recherche des hyperparamètres
+
+Les étapes et leurs valeurs sont dans `hpo.etapes`. Elles sont faites l'une après l'autre, sans
+croiser toutes les grilles : chaque étape garde la combinaison de plus faible entropie croisée
+moyenne de validation (5 blocs, dernier pas) ; à égalité, la valeur en place est gardée.
+
+| Expérience | Étapes | Entraînements |
+|---|---|---|
+| `vat` | ε, ξ, bruit, α, K, learning rate, baisse du learning rate, optimiseur | MLP : 130 à 140 ; CNN : 145 à 155 |
+| `sup` | bruit, learning rate, baisse du learning rate, optimiseur | MLP : 60 à 70 ; CNN : 75 à 85 |
+| `rpt`, `vatent` | ε, avec les réglages retenus pour `vat` sur le même réseau | 45 chacune |
+
+Baisses du learning rate : linéaire, par paliers et pas aléatoire. Pour le CNN s'ajoutent le
+cosinus et `1/√t` (`t` en époques, une époque étant un passage sur les images non labellisées),
+puis une étape « sans ou avec montée progressive de 5 époques » (CM1).
+
+Lancer `vat` avant `rpt` et `vatent`. Une configuration déjà évaluée n'est pas refaite ; une session
+coupée reprend en relançant la même commande, sur la même machine ou avec le même dossier
+`results/`. Une meilleure valeur au bord d'une grille est signalée : à discuter avant d'élargir.
+
+Tous les réseaux entraînés sont gardés (poids et réglages) : ceux de la recherche dans
+`results/checkpoints/hpo/reseaux/`, ceux de la validation imbriquée dans
+`results/checkpoints/imbriquee/reseaux/`, les réseaux finaux dans `results/checkpoints/`. Ces
+fichiers ne vont pas sur GitHub : les conserver sur Drive. Seuls les réseaux finaux sont testés.
+
+Les essais et les réglages retenus sont écrits dans `results/test/recherche/`. L'entraînement final
+les relit ; il s'arrête si la recherche est absente, inachevée ou faite avec d'autres réglages.
+`--sans-recherche` entraîne avec les valeurs du fichier de config (essais).
+
+Avant un long calcul, un essai court vérifie le déroulement ; il est écrit à part, dans
+`results/essai_<pas>/`, et n'est jamais testé :
+
+```bash
+uv run python scripts/hpo.py --config configs/sup_cnn.yaml --essai 200
+uv run python scripts/train.py --config configs/sup_cnn.yaml --essai 200 --seeds 0
+```
+
+Pendant l'entraînement, la part maximale et le nombre de chiffres presque absents des
+prédictions sur les images sans label sont affichés et suivis dans TensorBoard
+(`chiffres_predits`). Cette surveillance n'utilise aucun label et ne sert à aucun choix.
+
+Un résultat n'est repris ou regroupé que si ses réglages et ses données sont identiques ;
+sinon le script s'arrête avec un message.
+
 ## Mettre en place sa branche en local
 
 Chaque membre a sa propre branche sur GitHub : `feature/<prenom>`
@@ -60,7 +124,7 @@ git branch -vv
 # * feature/<prenom>  xxxxxxx [origin/feature/<prenom>] ...
 ```
 
-L'étoile `*` indique la branche sur laquelle on se trouve. Svp que chacun travaille uniquement sur sa branche, jamais sur `main`.
+L'étoile `*` indique la branche sur laquelle on se trouve. Chacun travaille uniquement sur sa branche, jamais sur `main`.
 
 **4. Installer l'environnement**
 
@@ -99,4 +163,3 @@ git push
 ```
 
 Une fois une partie terminée, ouvrir une Pull Request de `feature/<prenom>` vers `main` sur GitHub.
-
