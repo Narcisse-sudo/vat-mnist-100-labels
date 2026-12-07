@@ -35,7 +35,7 @@ train:                    # entraînement final sur les 100 labels (scripts/trai
   lr_schedule: linear     # baisse du lr : 'linear', 'step' (x lr_decay tous les decay_every pas), 'random', 'cosine' ou 'sqrt'
   lr_decay: 0.9           # facteur du calendrier 'step'
   decay_every: 5000       # période (en pas) du calendrier 'step'
-  n_updates: 100000       # nombre de pas d'entraînement
+  n_updates: 67878        # nombre de pas d'entraînement
   decay_start: null       # début de la décroissance linéaire du lr ; null : moitié de n_updates
   warmup_epochs: 0        # montée progressive du lr, en époques (0 : aucune)
   batch_size_l: 64        # mini-lot labellisé
@@ -51,7 +51,7 @@ hpo:                      # recherche par étapes (scripts/hpo.py) : on ne crois
   reprend: vat_mlp.yaml   # réglages retenus pour VAT (sauf ε), à chercher d'abord
   etapes:                 # seul ε est cherché
     - eps: [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0]
-  n_updates: 100000       # nombre de pas d'entraînement
+  n_updates: 67878        # nombre de pas d'entraînement
   decay_start: null       # null : moitié de n_updates
   eval_every: 1000        # évaluation sur le bloc de validation tous les ... pas
   image_every: 5000       # images dans TensorBoard tous les ... pas
@@ -59,7 +59,7 @@ hpo:                      # recherche par étapes (scripts/hpo.py) : on ne crois
 nested:                   # validation croisée imbriquée (scripts/nested.py)
   seed: 0
   eps_grid: [1.0, 2.0, 5.0, 8.0]  # ε essayés par bloc externe
-  n_updates: 100000       # nombre de pas d'entraînement
+  n_updates: 67878        # nombre de pas d'entraînement
   decay_start: null
   eval_every: 1000
 

@@ -27,13 +27,13 @@ def test_reglages_de_depart(path):
     cfg = load_config(path)
     train = cfg["train"]
     assert (train["n_updates"], train["lr"], train["optimizer"], train["lr_schedule"]) \
-        == (100_000, 0.002, "adam", "linear")
-    assert train["decay_start"] is None                    # linéaire après la moitié : 50 000 pas
+        == (20_000, 0.002, "adam", "linear")
+    assert train["decay_start"] is None                    # linéaire après la moitié : 10 000 pas
     assert train["warmup_epochs"] == 0                     # point de départ sans montée progressive
     assert (train["batch_size_l"], train["batch_size_ul"]) == (64, 256)
-    assert cfg["nested"]["n_updates"] == 100_000
+    assert cfg["nested"]["n_updates"] == 20_000
     assert cfg["model"]["noise_std"] == 0.5
-    assert cfg["hpo"]["n_updates"] == 100_000 and cfg["hpo"]["seed"] == 0
+    assert cfg["hpo"]["n_updates"] == 20_000 and cfg["hpo"]["seed"] == 0
     if cfg["method"]["name"] != "baseline":
         assert cfg["hpo"]["etapes"][0]["eps"] == GRID
         assert cfg["method"]["xi"] == 0.01 and cfg["method"]["alpha"] == 1.0
