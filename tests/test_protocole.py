@@ -18,6 +18,7 @@ from vat_mnist.utils import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
+N_PAS = 67_878                                  # même budget pour les huit configurations
 GRID = [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0]
 ALL_CONFIGS = sorted(CONFIGS.glob("*.yaml"))
 
@@ -27,13 +28,13 @@ def test_reglages_de_depart(path):
     cfg = load_config(path)
     train = cfg["train"]
     assert (train["n_updates"], train["lr"], train["optimizer"], train["lr_schedule"]) \
-        == (20_000, 0.002, "adam", "linear")
-    assert train["decay_start"] is None                    # linéaire après la moitié : 10 000 pas
+        == (N_PAS, 0.002, "adam", "linear")
+    assert train["decay_start"] is None                    # linéaire après la moitié : 33 939 pas
     assert train["warmup_epochs"] == 0                     # point de départ sans montée progressive
     assert (train["batch_size_l"], train["batch_size_ul"]) == (64, 256)
-    assert cfg["nested"]["n_updates"] == 20_000
+    assert cfg["nested"]["n_updates"] == N_PAS
     assert cfg["model"]["noise_std"] == 0.5
-    assert cfg["hpo"]["n_updates"] == 20_000 and cfg["hpo"]["seed"] == 0
+    assert cfg["hpo"]["n_updates"] == N_PAS and cfg["hpo"]["seed"] == 0
     if cfg["method"]["name"] != "baseline":
         assert cfg["hpo"]["etapes"][0]["eps"] == GRID
         assert cfg["method"]["xi"] == 0.01 and cfg["method"]["alpha"] == 1.0
