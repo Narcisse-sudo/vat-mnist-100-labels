@@ -111,6 +111,46 @@ def compute_loss(model, x_l, y_l, x_ul, method, eps=None, alpha=1.0, xi=1e-2, en
     return loss, logs
 
 
+DEFORMATIONS = ("rotation", "zoom", "inclinaison", "decalage")
+
+
+def random_deformation(x, rotation=0.0, zoom=0.0, inclinaison=0.0, decalage=0.0):
+    """Déforme légèrement chaque image, avec un tirage uniforme par image.
+
+    Parameters
+    ----------
+    x : torch.Tensor
+        Images de 28 x 28 pixels, de forme (B, 784) ou (B, 1, 28, 28), fond à 0.
+    rotation : float, optional
+        Angle maximal, en degrés, dans les deux sens.
+    zoom : float, optional
+        Écart maximal de l'échelle autour de 1 (0.1 : de 0,9 à 1,1).
+    inclinaison : float, optional
+        Cisaillement horizontal maximal, dans les deux sens.
+    decalage : float, optional
+        Décalage maximal, en pixels, en hauteur et en largeur.
+
+    Returns
+    -------
+    torch.Tensor
+        Images déformées, de même forme que ``x``.
+    """
+    n = len(x)
+
+    def draw(bound):
+        return (2 * torch.rand(n, device=x.device) - 1) * bound
+
+    angle, scale, shear = draw(math.radians(rotation)), 1 + draw(zoom), draw(inclinaison)
+    dx, dy = draw(decalage / 14), draw(decalage / 14)  # l'image va de -1 à 1 : 14 pixels par unité
+    matrix = torch.stack([
+        torch.stack([scale * angle.cos(), shear - scale * angle.sin(), dx], dim=1),
+        torch.stack([scale * angle.sin(), scale * angle.cos(), dy], dim=1),
+    ], dim=1)
+    images = x.reshape(n, 1, 28, 28)
+    grid = F.affine_grid(matrix, images.shape, align_corners=False)
+    return F.grid_sample(images, grid, align_corners=False).reshape(x.shape)
+
+
 SCHEDULES = ("linear", "step", "random", "cosine", "sqrt")
 OPTIMIZERS = {"adam": torch.optim.Adam, "adamw": torch.optim.AdamW, "radam": torch.optim.RAdam}
 ADAMW_WEIGHT_DECAY = 0.01
@@ -369,6 +409,7 @@ def _train_run(
     checkpoint_every=5000,
     image_every=None,
     n_images=16,
+    deformations=None,
     status=None,
 ):
     """Entraîne un réseau avec une méthode.
@@ -382,6 +423,9 @@ def _train_run(
     calendrier du learning rate (voir ``make_optimizer`` et ``backtracking_step``).
     ``warmup_epochs`` : montée progressive sur ce nombre d'époques ; une époque est un
     passage sur les images non labellisées (``len(x_ul) // batch_size_ul`` pas).
+
+    ``deformations`` : amplitudes de ``random_deformation``, appliquée au lot labellisé à
+    chaque pas (baseline seulement) ; None : images d'origine.
     """
 
     model_config = dict(DEFAULT_MODEL if model_config is None else model_config)
@@ -392,6 +436,8 @@ def _train_run(
                 f"{key} de forme {tuple(data[key].shape)} incompatible avec le réseau "
                 f"{model_config.get('name', 'mlp')!r} : charger les données avec flatten={flat}"
             )
+    if deformations and method != "baseline":
+        raise ValueError(f"deformations n'est prévu que pour la baseline, pas pour {method!r}")
     torch.manual_seed(seed)
     if "layer_sizes" in model_config:
         model_config["layer_sizes"] = list(model_config["layer_sizes"])
@@ -432,6 +478,8 @@ def _train_run(
         "n_power": n_power, "donnees": data_fingerprint(data), "optimizer": optimizer_name,
         "warmup_epochs": warmup_epochs,
     }
+    if deformations:  # absent sinon : les anciens points de reprise restent valables
+        config["deformations"] = dict(deformations)
 
     # Reprise depuis un point de reprise existant, sinon départ au pas 0.
     start, history, sums, train_curve = 0, [], {}, []
@@ -482,6 +530,8 @@ def _train_run(
     for step in range(start + 1, n_updates + 1):
         xb_l, yb_l = next(l_batches)
         (xb_ul,) = next(ul_batches)
+        if deformations:
+            xb_l = random_deformation(xb_l, **deformations)
 
         loss, logs = compute_loss(model, xb_l, yb_l, xb_ul, method, eps=eps, alpha=alpha, xi=xi,
                                   entmin_weight=entmin_weight, n_power=n_power)

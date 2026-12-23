@@ -11,7 +11,7 @@ import yaml
 
 from vat_mnist import data as D
 from vat_mnist.models import MODELS
-from vat_mnist.train import METHODS, OPTIMIZERS, SCHEDULES
+from vat_mnist.train import DEFORMATIONS, METHODS, OPTIMIZERS, SCHEDULES
 
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 LOG_DATEFMT = "%H:%M:%S"
@@ -33,7 +33,11 @@ CONFIG_KEYS = {
 # Réglages qu'une étape de recherche (hpo.etapes) peut faire varier, et leur section.
 SEARCHABLE = {"eps": "train", "xi": "method", "alpha": "method", "n_power": "method",
               "noise_std": "model", "lr": "train", "lr_schedule": "train", "optimizer": "train",
-              "warmup_epochs": "train"}
+              "warmup_epochs": "train", "dropout": "model"}
+
+# Réglages facultatifs de la section train, pour la baseline seulement. Absents, ils
+# n'apparaissent ni dans les signatures ni dans les points de reprise.
+OPTIONAL_TRAIN = {"deformations"}
 
 # Clés de la section model, selon le réseau (model.name). Un réseau absent d'ici
 # accepte librement ses clés : elles sont passées telles quelles à son
@@ -69,6 +73,8 @@ def load_config(path):
                 raise ValueError(f"{path} : model.name = {model!r}, attendu une valeur de {MODELS}")
             keys = MODEL_KEYS.get(model, set(cfg["model"]) | {"name"})
         missing, unknown = keys - set(cfg[section]), set(cfg[section]) - keys
+        if section == "train" and not semi:
+            unknown -= OPTIONAL_TRAIN
         if missing or unknown:
             raise ValueError(f"{path} : section {section!r}, clés manquantes {sorted(missing)}, "
                              f"clés inconnues {sorted(unknown)}")
@@ -88,6 +94,8 @@ def load_config(path):
     if not _valid_value("warmup_epochs", cfg["train"]["warmup_epochs"]):
         raise ValueError(f"{path} : train.warmup_epochs = {cfg['train']['warmup_epochs']!r}, "
                          "attendu un entier positif ou nul")
+    if "deformations" in cfg["train"]:
+        _check_deformations(path, cfg["train"]["deformations"])
     if not semi and cfg["train"]["eps"] is not None:
         raise ValueError(f"{path} : la baseline n'a pas de ε (train.eps doit être null)")
     grid = cfg["nested"]["eps_grid"]
@@ -98,6 +106,17 @@ def load_config(path):
     return cfg
 
 
+def _check_deformations(path, amplitudes):
+    """Contrôle train.deformations : les quatre amplitudes, positives ou nulles."""
+    valid = (isinstance(amplitudes, dict) and set(amplitudes) == set(DEFORMATIONS)
+             and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+                     for v in amplitudes.values())
+             and amplitudes["zoom"] < 1)
+    if not valid:
+        raise ValueError(f"{path} : train.deformations = {amplitudes!r}, attendu les amplitudes "
+                         f"{DEFORMATIONS}, positives ou nulles (zoom inférieur à 1)")
+
+
 def applicable(key, cfg):
     """Le réglage ``key`` agit-il sur la méthode et le réseau de cette config ?"""
     method = cfg["method"]["name"]
@@ -105,8 +124,8 @@ def applicable(key, cfg):
         return method != "baseline"
     if key == "n_power":
         return method in ("vat", "vat_entmin")
-    if key == "noise_std":
-        return "noise_std" in cfg["model"]
+    if key in ("noise_std", "dropout"):
+        return key in cfg["model"]
     return key in SEARCHABLE
 
 
@@ -121,6 +140,8 @@ def _valid_value(key, value):
         return isinstance(value, int) and value >= 1
     if key == "warmup_epochs":
         return isinstance(value, int) and value >= 0
+    if key == "dropout":
+        return 0 <= value < 1
     return value >= 0 if key in ("alpha", "noise_std") else value > 0
 
 
@@ -208,6 +229,8 @@ def train_settings(cfg, stage="train"):
         "image_every": train["image_every"],
         "n_images": train["n_images"],
     }
+    if train.get("deformations"):
+        settings["deformations"] = dict(train["deformations"])
     if stage == "hpo":
         hpo = cfg["hpo"]
         settings.update(n_updates=hpo["n_updates"], decay_start=hpo["decay_start"],
