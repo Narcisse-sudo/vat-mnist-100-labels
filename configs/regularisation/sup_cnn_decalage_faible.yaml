@@ -1,0 +1,74 @@
+# Configuration de l'expérience : sup_cnn régularisé (décalage, faible)
+#
+# Décalage et rotation des images étiquetées : 1 pixel et 5 degrés.
+# Réglages de départ : ceux retenus pour sup_cnn (bruit 0, lr 0,003, pas aléatoire, montée de
+# 5 époques, adam). Règle de lecture : voir le plan de régularisation du groupe (phases 1 à 3).
+#   uv run python scripts/hpo.py --config configs/regularisation/sup_cnn_decalage_faible.yaml     (recherche sur les 5 blocs)
+#   uv run python scripts/train.py --config configs/regularisation/sup_cnn_decalage_faible.yaml   (entraînement final)
+#   uv run python scripts/test.py --config configs/regularisation/sup_cnn_decalage_faible.yaml    (test, une seule fois, à la fin)
+
+experience: sup_cnn_decalage      # nom de la variante (études Optuna, points de reprise, fichiers de résultats)
+
+method:
+  name: baseline
+
+data:
+  n_train: 40000          # images d'apprentissage (les 40 000 premières)
+  n_labeled: 100          # 100 labels tout compris (10 par chiffre)
+  n_folds: 5              # blocs de validation croisée (2 images par chiffre et par bloc)
+
+model:
+  name: cnn               # réseau : cnn
+  channels: [32, 64, 128]  # canaux des trois blocs convolutifs
+  hidden_size: 256        # couche cachée du classifieur
+  noise_std: 0.0          # bruit gaussien après chaque bloc convolutif (0 : aucun) ; valeur retenue pour sup_cnn
+  dropout: 0.5            # dropout du classifieur (0 : aucun)
+
+train:                    # entraînement final sur les 100 labels (scripts/train.py)
+  seeds: [0, 1, 2, 3, 4]  # graines des 100 labels (configs/splits.json)
+  eps: null               # la baseline n'a pas de ε
+  eps_per_seed: false     # true : réglages lus dans la recherche de chaque graine (hpo lancé avec --seed s)
+  lr: 0.003               # learning rate initial ; valeur retenue pour sup_cnn
+  optimizer: adam         # 'adam', 'adamw' ou 'radam' ; valeur retenue pour sup_cnn
+  lr_schedule: random     # baisse du lr : 'linear', 'step' (x lr_decay tous les decay_every pas), 'random', 'cosine' ou 'sqrt'
+  lr_decay: 0.9           # facteur du calendrier 'step'
+  decay_every: 5000       # période (en pas) du calendrier 'step'
+  n_updates: 67878        # nombre de pas d'entraînement
+  decay_start: null       # début de la décroissance linéaire du lr ; null : moitié de n_updates
+  warmup_epochs: 5        # montée progressive du lr, en époques ; valeur retenue pour sup_cnn
+  batch_size_l: 64        # mini-lot labellisé
+  batch_size_ul: 256      # mini-lot non labellisé (pour la LDS)
+  log_every: 100          # pertes d'entraînement écrites tous les ... pas
+  eval_every: 1000        # ligne de progression (et validation) tous les ... pas
+  checkpoint_every: 5000  # point de reprise tous les ... pas
+  image_every: 5000       # images dans TensorBoard (prédictions, perturbations) tous les ... pas
+  n_images: 16            # nombre d'images des grilles de prédictions
+  deformations:           # images étiquetées déformées au hasard à chaque pas (tirage uniforme)
+    rotation: 5.0     # angle maximal, en degrés
+    zoom: 0.0             # échelle de 1 - zoom à 1 + zoom
+    inclinaison: 0.0      # cisaillement horizontal maximal
+    decalage: 1.0     # décalage maximal, en pixels
+
+hpo:                      # recherche par étapes (scripts/hpo.py) : on ne croise pas tout
+  seed: 0
+  reprend: null           # réglages repris avant la première étape
+  etapes:                 # une seule étape : les 5 blocs de validation, comparés à la baseline
+    - noise_std: [0.0]      # valeur retenue : un seul essai, sur les 5 blocs
+  n_updates: 67878        # nombre de pas d'entraînement
+  decay_start: null       # null : moitié de n_updates
+  eval_every: 1000        # évaluation sur le bloc de validation tous les ... pas
+  image_every: 5000       # images dans TensorBoard tous les ... pas
+
+nested:                   # validation croisée imbriquée (scripts/nested.py)
+  seed: 0
+  eps_grid: null          # la baseline n'a pas de ε
+  n_updates: 67878        # nombre de pas d'entraînement
+  decay_start: null
+  eval_every: 1000
+
+paths:                    # dossiers à part : le nom d'expérience reste sup_cnn
+  storage: sqlite:///results/optuna_reg_decalage_faible.db  # base Optuna
+  checkpoints: results/reg_decalage_faible/checkpoints
+  logs: results/reg_decalage_faible/logs
+  results: results/reg_decalage_faible/test
+  figures: results/reg_decalage_faible/figures

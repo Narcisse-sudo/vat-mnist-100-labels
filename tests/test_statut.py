@@ -117,7 +117,8 @@ def test_statut_impossible_a_ecrire_n_arrete_pas_l_entrainement(tmp_path, caplog
 
 def test_script_statut_lit_par_defaut_le_dossier_des_entrainements(tmp_path):
     """Sans --dossier, le script lit là où les configs font écrire les entraînements."""
-    results = {load_config(path)["paths"]["results"] for path in (ROOT / "configs").glob("*.yaml")}
+    main = [ROOT / "configs" / f"{m}_{n}.yaml" for m in ("sup", "rpt", "vat", "vatent") for n in ("mlp", "cnn")]
+    results = {load_config(path)["paths"]["results"] for path in main}  # les huit expériences principales
     assert len(results) == 1
     S.write_status(tmp_path / results.pop() / "statut", "vat_mlp_seed0", etat="en cours", pas=10, n_pas=100)
     done = subprocess.run([sys.executable, str(ROOT / "scripts" / "statut.py")], cwd=tmp_path, check=True,
