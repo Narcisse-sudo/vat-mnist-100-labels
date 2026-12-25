@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
 N_PAS = 67_878                                  # même budget pour les huit configurations
 GRID = [0.05, 0.1, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0]
-ALL_CONFIGS = sorted(CONFIGS.glob("*.yaml"))
+ALL_CONFIGS = sorted(CONFIGS / f"{m}_{n}.yaml" for m in ("sup", "rpt", "vat", "vatent") for n in ("mlp", "cnn"))
+VARIANTES = {"rpt_cnn_large", "rpt_mlp_iter"}  # à côté des huit : grille de ε élargie, version courte
 
 
 @pytest.mark.parametrize("path", ALL_CONFIGS, ids=lambda p: p.stem)
@@ -43,6 +44,9 @@ def test_reglages_de_depart(path):
 def test_huit_experiences():
     assert [p.stem for p in ALL_CONFIGS] == sorted(f"{m}_{n}" for m in ("sup", "rpt", "vat", "vatent")
                                                    for n in ("mlp", "cnn"))
+    assert all(p.exists() for p in ALL_CONFIGS)
+    # tout autre fichier de configs/ est une variante connue : elle a ses propres tests
+    assert {p.stem for p in CONFIGS.glob("*.yaml")} - {p.stem for p in ALL_CONFIGS} == VARIANTES
 
 
 @pytest.mark.parametrize("name", ["adam", "adamw", "radam"])

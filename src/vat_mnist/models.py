@@ -49,11 +49,16 @@ class CNN(nn.Module):
     Architecture du TP de transfert d'apprentissage du cours. Chaque bloc : convolution
     3 x 3 de marge 1, BatchNorm, ReLU, bruit gaussien, max pooling 2 x 2, soit
     28 -> 14 -> 7 -> 3. Classifieur : 1152 -> 256, ReLU, dropout, 256 -> 10 scores.
+
+    Si ``dropout2d`` est positif, un dropout spatial (qui éteint des cartes de
+    caractéristiques entières) est ajouté après le bruit de chaque bloc. À 0, la couche
+    n'existe pas : les anciens points de reprise se rechargent tels quels.
     """
 
     IMAGE_SIZE = 28
 
-    def __init__(self, channels=(32, 64, 128), hidden_size=256, noise_std=0.0, dropout=0.5):
+    def __init__(self, channels=(32, 64, 128), hidden_size=256, noise_std=0.0, dropout=0.5,
+                 dropout2d=0.0):
         super().__init__()
         blocks, n_in, size = [], 1, self.IMAGE_SIZE
         for n_out in channels:
@@ -62,8 +67,10 @@ class CNN(nn.Module):
                 nn.BatchNorm2d(n_out),
                 nn.ReLU(),
                 GaussianNoise(noise_std),
-                nn.MaxPool2d(2),
             ]
+            if dropout2d > 0:
+                blocks.append(nn.Dropout2d(dropout2d))
+            blocks.append(nn.MaxPool2d(2))
             n_in, size = n_out, size // 2
         self.features = nn.Sequential(*blocks)
         self.classifier = nn.Sequential(
@@ -103,7 +110,8 @@ def build_model(name="mlp", **options):
         Les autres clés de la section ``model``, propres au réseau. Pour le MLP :
         ``layer_sizes`` (tailles des couches, entrée et sortie comprises),
         ``noise_std`` (bruit gaussien des couches cachées), ``dropout``. Pour le
-        CNN : ``channels``, ``hidden_size``, ``noise_std``, ``dropout``.
+        CNN : ``channels``, ``hidden_size``, ``noise_std``, ``dropout`` et, facultatif,
+        ``dropout2d`` (dropout spatial après chaque bloc convolutif).
 
     Returns
     -------

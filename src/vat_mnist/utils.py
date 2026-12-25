@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 from pathlib import Path
 
 import torch
@@ -30,14 +31,22 @@ CONFIG_KEYS = {
     "paths": {"storage", "checkpoints", "logs", "results", "figures"},
 }
 
+# Clé facultative au niveau de la config, pour la baseline seulement : nom de la variante
+# (sup_cnn_dropout2d...). Absente, le nom vient de la méthode et du réseau (experiment_name).
+OPTIONAL_NAME = "experience"
+
 # Réglages qu'une étape de recherche (hpo.etapes) peut faire varier, et leur section.
 SEARCHABLE = {"eps": "train", "xi": "method", "alpha": "method", "n_power": "method",
               "noise_std": "model", "lr": "train", "lr_schedule": "train", "optimizer": "train",
-              "warmup_epochs": "train", "dropout": "model"}
+              "warmup_epochs": "train", "dropout": "model", "dropout2d": "model"}
 
 # Réglages facultatifs de la section train, pour la baseline seulement. Absents, ils
 # n'apparaissent ni dans les signatures ni dans les points de reprise.
 OPTIONAL_TRAIN = {"deformations"}
+
+# Clés facultatives de la section model, par réseau, pour la baseline seulement. Absentes,
+# elles n'apparaissent ni dans les signatures ni dans les points de reprise.
+OPTIONAL_MODEL = {"cnn": {"dropout2d"}}
 
 # Clés de la section model, selon le réseau (model.name). Un réseau absent d'ici
 # accepte librement ses clés : elles sont passées telles quelles à son
@@ -58,7 +67,13 @@ def load_config(path):
     semi = name != "baseline"
 
     expected = set(CONFIG_KEYS)
-    if set(cfg) != expected:
+    if OPTIONAL_NAME in cfg:
+        if semi:
+            raise ValueError(f"{path} : la clé {OPTIONAL_NAME!r} n'est prévue que pour la baseline")
+        if not (isinstance(cfg[OPTIONAL_NAME], str) and re.fullmatch(r"\w+", cfg[OPTIONAL_NAME])):
+            raise ValueError(f"{path} : {OPTIONAL_NAME} = {cfg[OPTIONAL_NAME]!r}, attendu un nom "
+                             "de lettres, chiffres et _ (il sert de nom de fichier)")
+    if set(cfg) - {OPTIONAL_NAME} != expected:
         raise ValueError(f"{path} : sections {sorted(cfg)} au lieu de {sorted(expected)}")
 
     for section in expected:
@@ -75,6 +90,8 @@ def load_config(path):
         missing, unknown = keys - set(cfg[section]), set(cfg[section]) - keys
         if section == "train" and not semi:
             unknown -= OPTIONAL_TRAIN
+        if section == "model" and not semi:
+            unknown -= OPTIONAL_MODEL.get(cfg["model"]["name"], set())
         if missing or unknown:
             raise ValueError(f"{path} : section {section!r}, clés manquantes {sorted(missing)}, "
                              f"clés inconnues {sorted(unknown)}")
@@ -124,7 +141,7 @@ def applicable(key, cfg):
         return method != "baseline"
     if key == "n_power":
         return method in ("vat", "vat_entmin")
-    if key in ("noise_std", "dropout"):
+    if key in ("noise_std", "dropout", "dropout2d"):
         return key in cfg["model"]
     return key in SEARCHABLE
 
@@ -140,7 +157,7 @@ def _valid_value(key, value):
         return isinstance(value, int) and value >= 1
     if key == "warmup_epochs":
         return isinstance(value, int) and value >= 0
-    if key == "dropout":
+    if key in ("dropout", "dropout2d"):
         return 0 <= value < 1
     return value >= 0 if key in ("alpha", "noise_std") else value > 0
 
@@ -174,8 +191,11 @@ def experiment_name(cfg):
     """Nom de l'expérience : méthode et réseau (``sup_mlp``, ``vatent_cnn``...).
 
     Sert à nommer les études Optuna et les points de reprise, pour que deux réseaux
-    ne partagent jamais les mêmes résultats. La config porte le même nom.
+    ne partagent jamais les mêmes résultats. La config porte le même nom. Une variante de
+    la baseline porte le nom de sa clé facultative ``experience`` (``sup_cnn_dropout2d``).
     """
+    if OPTIONAL_NAME in cfg:
+        return cfg[OPTIONAL_NAME]
     return f"{SHORT_NAMES[cfg['method']['name']]}_{cfg['model'].get('name', 'mlp')}"
 
 
