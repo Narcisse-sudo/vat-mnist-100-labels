@@ -50,7 +50,7 @@ def test_figures(model_and_images):
                                  [{"step": 1, "err": 0.6, "ce": 1.2}], [{"step": 1, "err": 0.4, "ce": 0.9}]),
         V.comparison_figure([{"method": "VAT", "err_mean": 2.0, "err_std": 0.1},
                              {"method": "Baseline", "err_mean": 20.0, "err_std": None}]),
-        V.eps_curve_figure({"VAT": [(1.0, 0.5, True), (3.0, 0.7, False)]}),
+        V.eps_curve_figure({"MLP": {"VAT": [(1.0, 0.0, True), (3.0, 0.7, False)]}}),
         V.cv_curves_figure({"ε = 1.0": [[{"step": 1, "err": 0.2, "ce": 0.5}]] * 2,
                             "ε = 3.0": [[{"step": 1, "err": 0.3, "ce": 0.6}]]}),
     ]

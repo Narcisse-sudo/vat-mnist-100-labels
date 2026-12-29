@@ -302,26 +302,30 @@ def comparison_figure(rows, metric="err", ylabel="erreur de test (%)", title=Non
     -------
     matplotlib.figure.Figure
     """
-    fig = Figure(figsize=(6.5, 4), layout="constrained")
+    fig = Figure(figsize=(max(6.5, 1.2 * len(rows)), 4), layout="constrained")
     ax = fig.subplots()
-    names = [r["method"] for r in rows]
+    names = [r["method"].replace(" + ", " +\n").replace(" (", "\n(") for r in rows]
     means = [r[f"{metric}_mean"] for r in rows]
     stds = [r[f"{metric}_std"] or 0.0 for r in rows]
     bars = ax.bar(names, means, yerr=stds, capsize=6, color="tab:blue", alpha=0.8)
     ax.bar_label(bars, labels=[f"{m:.2f}" for m in means], padding=3, fontsize=9)
+    ax.margins(y=0.1)  # place pour la valeur au-dessus de la plus haute barre
     ax.set_ylabel(ylabel)
     ax.grid(axis="y", alpha=0.3)
     ax.set_title(title or "Comparaison des méthodes (moyenne ± écart-type)")
     return fig
 
 
-def eps_curve_figure(curves, title=None):
-    """Cross-entropie de validation (validation croisée) en fonction de ε.
+def eps_curve_figure(panels, title=None):
+    """Cross-entropie de validation (validation croisée) en fonction de ε, un graphique par réseau.
+
+    L'axe vertical est logarithmique, sauf sous 0,001 où il est linéaire, pour garder
+    les pertes nulles. L'étoile marque le ε de plus faible perte, celui que la recherche retient.
 
     Parameters
     ----------
-    curves : dict
-        ``{méthode: [(eps, ce_moyenne, terminé), ...]}`` ; ``terminé`` vaut False
+    panels : dict
+        ``{réseau: {méthode: [(eps, ce_moyenne, terminé), ...]}}`` ; ``terminé`` vaut False
         pour une moyenne calculée sur une partie des blocs (point creux).
     title : str, optional
         Titre de la figure.
@@ -330,19 +334,27 @@ def eps_curve_figure(curves, title=None):
     -------
     matplotlib.figure.Figure
     """
-    fig = Figure(figsize=(6.5, 4), layout="constrained")
-    ax = fig.subplots()
-    for method, points in curves.items():
-        points = sorted(points)
-        (line,) = ax.plot([p[0] for p in points], [p[1] for p in points], "-", label=method)
-        for eps, ce, complete in points:
-            ax.plot(eps, ce, "o", color=line.get_color(), markerfacecolor=line.get_color() if complete else "none")
-    ax.set_xscale("log")
-    ax.set_xlabel("ε")
-    ax.set_ylabel("cross-entropie de validation (moyenne des blocs)")
-    ax.grid(alpha=0.3)
-    ax.legend()
-    ax.set_title(title or "Choix de ε par validation croisée")
+    fig = Figure(figsize=(max(6.5, 5.5 * len(panels)), 4.5), layout="constrained")
+    axes = fig.subplots(1, len(panels), sharey=True, squeeze=False)[0]
+    for ax, (network, curves) in zip(axes, panels.items()):
+        for method, points in curves.items():
+            points = sorted(points)
+            (line,) = ax.plot([p[0] for p in points], [p[1] for p in points], "-", label=method)
+            color = line.get_color()
+            for eps, ce, complete in points:
+                ax.plot(eps, ce, "o", color=color, markersize=5, markerfacecolor=color if complete else "none")
+            best = min(points, key=lambda p: p[1])
+            ax.plot(best[0], best[1], "*", color=color, markersize=17, markeredgecolor="black", zorder=5, clip_on=False)
+        ax.set_xscale("log")
+        ax.set_yscale("symlog", linthresh=1e-3)
+        ax.set_xlabel("ε")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=9)
+        ax.set_title(network)
+    highest = max(p[1] for curves in panels.values() for points in curves.values() for p in points)
+    axes[0].set_ylim(0, max(2 * highest, 1e-2))
+    axes[0].set_ylabel("cross-entropie de validation\n(moyenne des blocs)")
+    fig.suptitle(title or "Choix de ε par validation croisée (étoile : ε retenu)")
     return fig
 
 
