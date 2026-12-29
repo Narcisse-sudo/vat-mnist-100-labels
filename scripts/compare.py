@@ -164,7 +164,7 @@ def write_tables(rows, out_dir, name="comparaison"):
 
 
 def eps_curves(configs):
-    """Étape ε de chaque recherche terminée : {méthode: [(eps, ce, terminé)]}.
+    """Étape ε de chaque recherche terminée : {réseau: {méthode: [(eps, ce, terminé)]}}.
 
     ``configs`` : liste ``(chemin, config)``. Une recherche absente, inachevée ou
     faite avec d'autres réglages est ignorée avec un avertissement. Deux recherches
@@ -182,8 +182,9 @@ def eps_curves(configs):
             continue
         stage = next(e for e in saved["etapes"] if "eps" in e["reglages"])
         points = [(t["valeurs"]["eps"], t["ce"], True) for t in stage["essais"]]
-        label = f"{LABELS.get(method, method)} ({cfg['model']['name'].upper()})"
-        curves[label] = sorted(curves.get(label, []) + points)
+        label = CONFIG_LABELS.get(Path(path).stem, LABELS.get(method, method))
+        network = curves.setdefault(cfg["model"]["name"].upper(), {})
+        network[label] = sorted(network.get(label, []) + points)
     return curves
 
 

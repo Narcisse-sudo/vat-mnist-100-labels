@@ -94,14 +94,15 @@ def test_comparaison_complete(compare, tmp_path, monkeypatch):
 
 
 def test_courbe_eps_reunit_les_deux_grilles(compare, monkeypatch):
-    grids = {"rpt_cnn": [1.0, 8.0], "rpt_cnn_large": [12.0, 20.0]}
+    grids = {"rpt_cnn": [1.0, 8.0], "rpt_cnn_large": [12.0, 20.0], "rpt_mlp": [0.5, 5.0]}
 
     def fake_search(path, cfg, seed):
         trials = [{"valeurs": {"eps": e}, "ce": e / 100} for e in grids[Path(path).stem]]
         return None, None, {"etapes": [{"reglages": ["eps"], "essais": trials}]}
 
     monkeypatch.setattr(compare, "load_search", fake_search)
-    paths = [ROOT / "configs" / f"{stem}.yaml" for stem in ("rpt_cnn_large", "rpt_cnn", "rpt_mlp_iter")]
+    paths = [ROOT / "configs" / f"{stem}.yaml" for stem in ("rpt_cnn_large", "rpt_cnn", "rpt_mlp_iter", "rpt_mlp")]
     curves = compare.eps_curves([(p, load_config(p)) for p in paths])  # rpt_mlp_iter : ε fixé, pas de courbe
-    assert list(curves) == ["RPT (CNN)"]
-    assert [eps for eps, _, _ in curves["RPT (CNN)"]] == [1.0, 8.0, 12.0, 20.0]
+    assert list(curves["CNN"]) == ["RPT"]
+    assert [eps for eps, _, _ in curves["CNN"]["RPT"]] == [1.0, 8.0, 12.0, 20.0]
+    assert list(curves["MLP"]) == ["RPT, version longue"]
