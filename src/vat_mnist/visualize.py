@@ -302,13 +302,14 @@ def comparison_figure(rows, metric="err", ylabel="erreur de test (%)", title=Non
     -------
     matplotlib.figure.Figure
     """
-    fig = Figure(figsize=(6.5, 4), layout="constrained")
+    fig = Figure(figsize=(max(6.5, 1.2 * len(rows)), 4), layout="constrained")
     ax = fig.subplots()
-    names = [r["method"] for r in rows]
+    names = [r["method"].replace(" + ", " +\n").replace(" (", "\n(") for r in rows]
     means = [r[f"{metric}_mean"] for r in rows]
     stds = [r[f"{metric}_std"] or 0.0 for r in rows]
     bars = ax.bar(names, means, yerr=stds, capsize=6, color="tab:blue", alpha=0.8)
     ax.bar_label(bars, labels=[f"{m:.2f}" for m in means], padding=3, fontsize=9)
+    ax.margins(y=0.1)  # place pour la valeur au-dessus de la plus haute barre
     ax.set_ylabel(ylabel)
     ax.grid(axis="y", alpha=0.3)
     ax.set_title(title or "Comparaison des méthodes (moyenne ± écart-type)")

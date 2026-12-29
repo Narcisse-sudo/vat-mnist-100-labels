@@ -22,6 +22,10 @@ results/logs/*
 !results/logs/.gitkeep
 results/*.db
 results/essai_*/
+results/deformations*/
+results/reg_*/
+results/iter/
+results/rpt_large/
 *.pt
 *.pth
 
